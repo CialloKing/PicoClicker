@@ -410,3 +410,21 @@ x86 的重定位表由 148 B 缩到 64 B，和指令一起装入 1,024 B。x64 �
 Windows 10 22H2 上，两份 Lite 仅将测试副本的清单改为 `asInvoker`。在隔离桌面的窗口消息队列中验证了 Tab 切焦点、方向键切换到鼠标中键、Enter 启动、Esc 退出，以及运行中控件锁定。读取进程中的两条 `INPUT`，逐一核对了左、中、右键的按下和释放标志。UTF-16 非数字和超长间隔均被拒绝。两个实例争用 F1、显式 `WM_QUIT` 传回 37、非首选基址下的 IAT、CFG、Cookie 与页面权限均通过检查。x64 入口与窗口回调的栈和非易失寄存器通过了 `RtlVirtualUnwind` 验证。本轮没有测量实际点击、Windows 11 或提权运行。
 
 两次独立构建的 Lite 成品仅相差链接时间戳。其余四份 EXE 与上一轮候选比较也仅相差链接时间戳。六份候选均通过打包和 SHA-256 校验，MSVC 的 x86 和 x64 Lite 备用 C 实现也已编译链接。
+
+## v0.4.18 后续体积试验
+
+以 v0.4.18 发布资产为基线，使用 clang-cl 和 LLD 22.1.8 构建。下表为本地打包成品的磁盘大小。
+
+| 版本 | x86 | x64 |
+| --- | ---: | ---: |
+| 普通版 | 6,144 B | 7,168 B |
+| Lite | 3,072 B | 3,584 B |
+| Experimental | 2,038 → **2,006 B** | 2,421 → **2,401 B** |
+
+把退出路径放到消息循环前，缩短窗口创建失败、等待失败、`WM_QUIT` 和关闭分支。两种架构的 Experimental 先各省 16 B。窗口回调再合并相邻消息的判断。x86 复用状态基址并重排间隔错误处理，重定位表从 44 B 降到 40 B。x64 复用已经清零的寄存器装入 `BM_SETCHECK`。Lite 的有效代码节分别少 24 B 和 18 B，磁盘占用沿用 512 B 对齐。若重新分配两节内容，距离再少一个文件块仍至少差 x86 的 458 B 和 x64 的 452 B。[Microsoft PE 节表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers)
+
+实验候选把 x64 的 151 B 对话框编码移回只读节，成品从基线的 2,421 B 增至 2,439 B。现有放置让打包器能把只读节压进一个 512 B 文件块。基于最终节大小模拟 20,000 组导入顺序，最好的候选只再少 x86 的 1 B。本地构建沿用原顺序。复用已经解码的字序列，离线估算能把模板编码从 151 B 降至约 146 B，尚未计入运行时解码指令。
+
+实验版继续校验整个间隔文本。`GetDlgItemInt` 会在非数字处停止转换，`SetTimer` 会把低于 10 ms 的周期提高到 10 ms。Crinkler 仅作为独立的 x86 研究候选，本轮没有构建或测量。[GetDlgItemInt](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdlgitemint) [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer) [Crinkler](https://github.com/runestubbe/Crinkler)
+
+六份本地候选通过打包及 SHA-256 校验，普通版与发布资产逐字节一致。Windows 10 22H2 隔离桌面验证了间隔校验、启停、鼠标按键标志、`WM_QUIT`、加载后的导入、CFG 和栈 Cookie，以及 x64 栈展开。两份 Experimental 的内存对话框与 RC 模板逐字节相同。普通版和 Lite 使用 `asInvoker` 测试副本，另验证了普通版的快捷键保存和恢复、Lite 的 F1 冲突、键盘导航及控件锁定。本轮未测试实际接收窗口的鼠标事件、管理员会话或 Windows 11。

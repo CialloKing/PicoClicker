@@ -428,3 +428,9 @@ Windows 10 22H2 上，两份 Lite 仅将测试副本的清单改为 `asInvoker`�
 实验版继续校验整个间隔文本。`GetDlgItemInt` 会在非数字处停止转换，`SetTimer` 会把低于 10 ms 的周期提高到 10 ms。Crinkler 仅作为独立的 x86 研究候选，本轮没有构建或测量。[GetDlgItemInt](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdlgitemint) [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer) [Crinkler](https://github.com/runestubbe/Crinkler)
 
 六份本地候选通过打包及 SHA-256 校验，普通版与发布资产逐字节一致。Windows 10 22H2 隔离桌面验证了间隔校验、启停、鼠标按键标志、`WM_QUIT`、加载后的导入、CFG 和栈 Cookie，以及 x64 栈展开。两份 Experimental 的内存对话框与 RC 模板逐字节相同。普通版和 Lite 使用 `asInvoker` 测试副本，另验证了普通版的快捷键保存和恢复、Lite 的 F1 冲突、键盘导航及控件锁定。本轮未测试实际接收窗口的鼠标事件、管理员会话或 Windows 11。
+
+### 间隔解析与栈 Cookie
+
+Experimental x86 从 2,006 B 降到 **1,998 B**，x64 从 2,401 B 降到 **2,393 B**。两个架构直接将编辑框返回的长度放进循环计数寄存器，并继续拒绝空字符串和超过五个字符的输入。x86 还在初始化与创建计时器时复用已知为零的寄存器。x64 用一次减法比较完整栈 Cookie，匹配时直接得到回调需要的零值。两种架构的 Lite 有效代码节分别再省 8 B 和 10 B，打包大小仍为 3,072 B 和 3,584 B。普通版与 v0.4.18 发布资产逐字节一致。[WM_GETTEXT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-gettext)
+
+六份候选通过打包、SHA-256 校验和 Windows 10 22H2 隔离桌面回归，覆盖间隔边界、启停、按键标志、`WM_QUIT`、Lite 键盘导航及 x64 栈展开。另在两份 Experimental 的独立测试进程中改变加载后的 Cookie，退出时均触发 Windows fast-fail，返回 `0xC0000409`。本轮未测试实际接收窗口的点击、管理员会话或 Windows 11。

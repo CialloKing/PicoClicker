@@ -26,22 +26,22 @@
     // The entry and message loop share their module and IAT bases through ExitProcess.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
-    mov esi, dword ptr [ebx + .Lcookie_disp]
-    test esi, esi
+    mov eax, dword ptr [ebx + .Lcookie_disp]
+    test eax, eax
     jz .Lbad_cookie
-    cmp esi, INITIAL_COOKIE
+    cmp eax, INITIAL_COOKIE
     jne .Linitialize
 .Lbad_cookie:
     push 6                         // FAST_FAIL_GS_COOKIE_INIT
     pop ecx
     int 0x29
 .Linitialize:
-    push -4                        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
-    call_import SetProcessDpiAwarenessContext
     sub esp, 40
     // Timer generation and drain counter, then MSG and the /GS cookie.
-    xor esi, esp
-    mov dword ptr [esp + 36], esi
+    xor eax, esp
+    mov dword ptr [esp + 36], eax
+    push -4                        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    call_import SetProcessDpiAwarenessContext
 #ifdef PICOCLICKER_WIDE_DIALOG
     xor ecx, ecx
     mov edx, IDD_MAIN
@@ -58,9 +58,41 @@
     push edx
     push ebp
     call_import CREATE_DIALOG_API
-    mov esi, eax
-    test eax, eax
-    jz .Lui_failed
+    xchg eax, esi
+    test esi, esi
+    jnz .Lstarted
+
+    // Keep the exit paths near the wait and message tests so they can branch short.
+    load_status_text ui_error
+    jmp .Lshow_error
+.Lwait_failed:
+    xor edx, edx
+    call .Lstop
+    load_status_text wait_error
+.Lshow_error:
+    push 0x10                      // MB_ICONERROR
+    // Force PUSH imm32: LLVM otherwise selects an unsupported imm8 relocation.
+    .byte 0x68
+    .long DIALOG_TITLE
+    push edx
+    push esi
+    call_import UI_API(MessageBox)        // ExitProcess releases the dialog after the error.
+    push 1
+    pop esi
+    jmp .Lreturn
+.Lquit:
+    mov esi, dword ptr [ebp + 8]
+    jmp .Lreturn
+.Lclosed:
+    xor esi, esi
+.Lreturn:
+    mov ecx, dword ptr [esp + 36]
+    xor ecx, esp
+    call .Lcheck_cookie
+    push esi
+    call_import ExitProcess
+    int3
+.Lstarted:
     // After dialog creation EBP can hold MSG and leave HWND in the helper ABI.
     lea ebp, [esp + 8]
     mov edi, offset _picoRunData
@@ -157,35 +189,5 @@
     load_status_text click_error
     call .Lstop
     jmp .Lagain
-
-.Lwait_failed:
-    xor edx, edx
-    call .Lstop
-    load_status_text wait_error
-    jmp .Lshow_error
-.Lui_failed:
-    load_status_text ui_error
-.Lshow_error:
-    mov eax, offset DIALOG_TITLE
-    push 0x10                      // MB_ICONERROR
-    push eax
-    push edx
-    push esi
-    call_import UI_API(MessageBox)        // ExitProcess releases the dialog after the error.
-    push 1
-    pop esi
-    jmp .Lreturn
-.Lclosed:
-    xor esi, esi
-    jmp .Lreturn
-.Lquit:
-    mov esi, dword ptr [ebp + 8]
-.Lreturn:
-    mov ecx, dword ptr [esp + 36]
-    xor ecx, esp
-    call .Lcheck_cookie
-    push esi
-    call_import ExitProcess
-    int3
 
 .att_syntax prefix

@@ -73,8 +73,35 @@ PicoClickerEntry:
     call_import CREATE_DIALOG_API
     mov rsi, rax
     test rax, rax
-    jz .Lui_failed
+    jnz .Lwait
 
+    // Keep the exit paths near the wait and message tests so they can branch short.
+    load_status_text ui_error
+    jmp .Lshow_error
+.Lwait_failed:
+    call .Lcancel_timer
+    load_status_text wait_error
+.Lshow_error:
+    mov rcx, rsi
+    lea r8, [rip + DIALOG_TITLE]
+    xor r9d, r9d
+    mov r9b, 0x10                  // MB_ICONERROR
+    call_import UI_API(MessageBox)
+    xor esi, esi
+    inc esi
+    jmp .Lreturn
+.Lquit:
+    mov esi, dword ptr [rbp + 16]
+    jmp .Lreturn
+.Lclosed:
+    xor esi, esi
+.Lreturn:
+    mov rcx, qword ptr [rsp + 96]
+    xor rcx, rsp
+    call .Lcheck_cookie
+    mov ecx, esi
+    call_import ExitProcess
+    int3
 .Lwait:
     mov r12d, dword ptr [rdi + .Lgeneration]
     mov ecx, r12d
@@ -164,33 +191,6 @@ PicoClickerEntry:
     call .Lstatus
     jmp .Lagain
 
-.Lwait_failed:
-    call .Lcancel_timer
-    load_status_text wait_error
-    jmp .Lshow_error
-.Lui_failed:
-    load_status_text ui_error
-.Lshow_error:
-    mov rcx, rsi
-    lea r8, [rip + DIALOG_TITLE]
-    xor r9d, r9d
-    mov r9b, 0x10                  // MB_ICONERROR
-    call_import UI_API(MessageBox)
-    xor esi, esi
-    inc esi
-    jmp .Lreturn
-.Lquit:
-    mov esi, dword ptr [rbp + 16]
-    jmp .Lreturn
-.Lclosed:
-    xor esi, esi
-.Lreturn:
-    mov rcx, qword ptr [rsp + 96]
-    xor rcx, rsp
-    call .Lcheck_cookie
-    mov ecx, esi
-    call_import ExitProcess
-    int3
 .seh_endproc
 
 .att_syntax prefix

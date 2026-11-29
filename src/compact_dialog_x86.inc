@@ -8,24 +8,26 @@
     .type 32
 .endef
 "_DialogProc@16":
+    // One state address serves the leaf writes and the framed callback paths.
+    mov edx, offset _picoRunData
     mov eax, dword ptr [esp + 8]
-    cmp eax, 0x111                 // WM_COMMAND
-    je .Lcommand
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
-    cmp eax, 0x110                 // WM_INITDIALOG
-    je .Ldialog_enter
     cmp eax, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
     cmp eax, 2                     // WM_DESTROY
     je .Lclosing_dialog
+    sub eax, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
+    jz .Ldialog_enter
+    dec eax
+    jz .Lcommand
 .Lignored:
     xor eax, eax
     ret 16
 .Lclosing_dialog:
     // The loop exits before another click. ExitProcess tears down the window,
     // hotkey and timer together after the callback returns.
-    mov byte ptr [_picoRunData + .Lclosing], 1
+    mov byte ptr [edx + .Lclosing], 1
     jmp .Lhandled
 .Lcommand:
     mov eax, dword ptr [esp + 12]
@@ -41,7 +43,7 @@
     je .Ltoggle_message
     ja .Lignored
     // The active click pair continues to use the selection captured at start.
-    mov byte ptr [_picoRunData + .Lselected_button], al
+    mov byte ptr [edx + .Lselected_button], al
 #endif
 .Lhandled:
     push 1
@@ -59,7 +61,7 @@
     pushad
     mov esi, dword ptr [esp + 36]
     mov ebx, offset .Lkernel_iat
-    mov edi, offset _picoRunData
+    mov edi, edx
     cmp al, 1
     je .Ltoggle_message_body
 
@@ -145,9 +147,6 @@
     jz .Lread_interval
     mov edx, dword ptr [edi + .Lidle_status]
     jmp .Lstop
-.Lbad_interval:
-    load_status_text interval
-    jmp .Ltoggle_status
 .Lread_interval:
     // Each start captures the interval and button; edits only affect the next start.
     sub esp, .Ledit_space + 4
@@ -190,7 +189,22 @@
     call_import UI_API(CreateWaitableTimerEx)
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax
-    jz .Ltimer_failed
+    jnz .Lstart_timer
+
+    // Keep parse and timer failures beside the shared status and cookie check.
+.Ltimer_failed:
+    load_status_text timer_error
+    jmp .Ltoggle_status
+.Lbad_interval:
+    load_status_text interval
+.Ltoggle_status:
+    call .Lstatus
+.Ltoggle_return:
+    mov ecx, dword ptr [esp + .Ledit_space]
+    xor ecx, esp
+    call .Lcheck_cookie
+    add esp, .Ledit_space + 4
+    ret
 .Lstart_timer:
     mov ecx, dword ptr [esp]
     imul eax, ecx, -10000          // A negative due time is relative.
@@ -224,15 +238,6 @@
     load_status_text on
     call .Lshow_stop
     jmp .Ltoggle_return
-.Ltimer_failed:
-    load_status_text timer_error
-.Ltoggle_status:
-    call .Lstatus
-.Ltoggle_return:
-    mov ecx, dword ptr [esp + .Ledit_space]
-    xor ecx, esp
-    call .Lcheck_cookie
-    add esp, .Ledit_space + 4
-    ret
+
 
 .att_syntax prefix

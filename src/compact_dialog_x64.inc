@@ -7,17 +7,16 @@
     .type 32
 .endef
 DialogProc:
-    mov eax, edx
-    sub eax, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
-    jz .Ldialog_enter
-    dec eax
-    jz .Lcommand
     cmp edx, 0x312                 // WM_HOTKEY
     je .Lhotkey
     cmp edx, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
     cmp edx, 2                     // WM_DESTROY
     je .Lclosing_dialog
+    sub edx, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
+    jz .Ldialog_enter
+    dec edx
+    jz .Lcommand
 .Lignored_message:
     xor eax, eax
     ret
@@ -79,8 +78,9 @@ DialogProc:
     xor eax, eax
     mov qword ptr [rsp + 32], rax
     lea edx, [rax + IDC_LEFT]
-    mov r8d, 0xf1                  // BM_SETCHECK
     lea r9d, [rax + 1]             // BST_CHECKED
+    mov al, 0xf1                   // BM_SETCHECK
+    mov r8d, eax
     call_import UI_API(SendDlgItemMessage)
     mov rcx, rsi
     xor edx, edx

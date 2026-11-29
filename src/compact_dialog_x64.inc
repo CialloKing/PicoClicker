@@ -126,10 +126,10 @@ DialogProc:
     lea r8d, [rdx + 0x0d - IDC_INTERVAL]  // WM_GETTEXT
     lea r9d, [rdx + 7 - IDC_INTERVAL]     // Read a sixth character to detect truncation.
     call_import UI_API(SendDlgItemMessage)
-    dec eax
-    cmp eax, 4
+    xchg eax, ecx                  // Move the length straight into the LOOP counter.
+    jrcxz .Lbad_interval
+    cmp ecx, 5
     ja .Lbad_interval
-    lea ecx, [rax + 1]
     lea r8, [rsp + 48]
     xor eax, eax
 .Ldigit:

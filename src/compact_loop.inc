@@ -88,15 +88,20 @@ __security_cookie:
 #ifdef __i386__
     cmp ecx, dword ptr [ebx + .Lcookie_disp]
 #else
-    access_iat_cookie 0x3b, 0x4b   // CMP RCX, [RBX+disp8]
-    jne .Lcookie_failed
-    shr rcx, 48                    // Return with RCX zero for a valid Win64 cookie.
+    // SUB compares the full cookie and leaves RCX zero on success for DialogProc.
+    access_iat_cookie 0x2b, 0x4b   // SUB RCX, [RBX+disp8]
 #endif
     jne .Lcookie_failed
 .Lguard_check_fallback:
     ret
 .Lcookie_failed:
-    mov ecx, 2                     // FAST_FAIL_STACK_COOKIE_CHECK
+#ifdef __i386__
+    push 2                         // FAST_FAIL_STACK_COOKIE_CHECK
+    pop ecx
+#else
+    xor ecx, ecx
+    mov cl, 2                      // FAST_FAIL_STACK_COOKIE_CHECK
+#endif
     int 0x29
     int3
 

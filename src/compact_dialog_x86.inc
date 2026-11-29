@@ -65,9 +65,11 @@
     cmp al, 1
     je .Ltoggle_message_body
 
-    push 0
+    // WM_INITDIALOG reaches this path with EAX zero.
+    push eax
     push 1                         // BST_CHECKED
-    push 0xf1                      // BM_SETCHECK
+    mov al, 0xf1                   // BM_SETCHECK
+    push eax
     push IDC_LEFT
     push esi
     call_import UI_API(SendDlgItemMessage)
@@ -160,10 +162,10 @@
     push IDC_INTERVAL
     push esi
     call_import UI_API(SendDlgItemMessage)
-    dec eax
-    cmp eax, 4
+    xchg eax, ecx                  // Move the length straight into the LOOP counter.
+    jecxz .Lbad_interval
+    cmp ecx, 5
     ja .Lbad_interval
-    lea ecx, [eax + 1]
     xor eax, eax
     mov ebp, esp
 .Ldigit:
@@ -180,12 +182,13 @@
     ja .Lbad_interval
     inc eax
     mov dword ptr [esp], eax
-    cmp dword ptr [edi + .Ltimer], 0
+    mov eax, dword ptr [edi + .Ltimer]
+    test eax, eax
     jne .Lstart_timer
     push 0x100002                  // SYNCHRONIZE | TIMER_MODIFY_STATE
     push 2                         // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
-    push 0
-    push 0
+    push eax                       // Reuse the zero handle for both optional arguments.
+    push eax
     call_import UI_API(CreateWaitableTimerEx)
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax

@@ -61,10 +61,14 @@ static UINT runState;
 static LPCTSTR idleStatus;
 static BOOL closing;
 #else
-typedef struct
+typedef union
 {
-    BYTE key;
-    BYTE modifiers;
+    struct
+    {
+        BYTE key;
+        BYTE modifiers;
+    };
+    WORD record;
 } HotkeyBinding;
 
 _Static_assert(sizeof(HotkeyBinding) == 2, "Shortcut file format");
@@ -79,11 +83,7 @@ enum
     CAPTURE_READY
 };
 
-static struct
-{
-    UINT key;
-    UINT modifiers;
-} capture;
+static HotkeyBinding capture;
 #endif
 
 static void ShowRunState(HWND dialog, LPCTSTR status)
@@ -117,16 +117,16 @@ static void ShowRunState(HWND dialog, LPCTSTR status)
 #endif
 
 #ifndef PICOCLICKER_LITE
-static BOOL SetHotkey(HWND dialog, UINT key, UINT modifiers)
+static BOOL SetHotkey(HWND dialog, HotkeyBinding binding)
 {
-    if (key == hotkey.key && modifiers == hotkey.modifiers)
+    if (binding.record == hotkey.record)
     {
         return TRUE;
     }
 
     // The spare ID lets registration fail without releasing the working hotkey.
     int id = hotkeyId == ID_HOTKEY ? ID_HOTKEY_ALTERNATE : ID_HOTKEY;
-    if (!RegisterHotKey(dialog, id, modifiers | MOD_NOREPEAT, key))
+    if (!RegisterHotKey(dialog, id, binding.modifiers | MOD_NOREPEAT, binding.key))
     {
         return FALSE;
     }
@@ -136,8 +136,7 @@ static BOOL SetHotkey(HWND dialog, UINT key, UINT modifiers)
         return FALSE;
     }
 
-    hotkey.key = (BYTE)key;
-    hotkey.modifiers = (BYTE)modifiers;
+    hotkey = binding;
     hotkeyId = id;
     return TRUE;
 }
@@ -284,16 +283,27 @@ static void RestoreHotkey(HWND dialog)
             DWORD received;
             BOOL read = ReadFile(file, record, sizeof(record), &received, NULL);
             CloseHandle(file);
-            if (read && received == 2 && IsBindableHotkey(record[0], record[1]) &&
-                SetHotkey(dialog, record[0], record[1]))
+            if (read && received == 2 && IsBindableHotkey(record[0], record[1]))
             {
-                return;
+                const HotkeyBinding binding =
+                {
+                    .key = record[0],
+                    .modifiers = record[1]
+                };
+                if (SetHotkey(dialog, binding))
+                {
+                    return;
+                }
             }
         }
     }
 
     // A fallback is only for this session; the stored choice may be available next time.
-    SetHotkey(dialog, VK_F1, 0);
+    const HotkeyBinding defaultBinding =
+    {
+        .key = VK_F1
+    };
+    SetHotkey(dialog, defaultBinding);
 }
 
 static BOOL SaveHotkey(void)
@@ -312,12 +322,12 @@ static BOOL SaveHotkey(void)
     {
         suffix ^= counter.LowPart;
     }
-    for (int shift = 28; shift >= 0; shift -= 4)
+    // The static buffer already has a terminator after the fixed-width suffix.
+    for (DWORD index = TEMP_SUFFIX_LENGTH - 1; index; --index)
     {
-        UINT digit = (suffix >> shift) & 15;
-        hotkeyTemporaryPath[length++] = HexDigit(digit);
+        hotkeyTemporaryPath[length + index - 1] = HexDigit(suffix & 15);
+        suffix >>= 4;
     }
-    hotkeyTemporaryPath[length] = L'\0';
 
     HANDLE file = CreateFileW(hotkeyTemporaryPath, GENERIC_WRITE, 0, NULL,
         CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -373,19 +383,20 @@ static UINT ReadModifiers(BOOL asynchronous)
     return flags;
 }
 
-static void FinishCapture(HWND dialog, UINT key)
+static void FinishCapture(HWND dialog, BOOL apply)
 {
+    HotkeyBinding binding = capture;
     KillTimer(dialog, ID_CAPTURE_TIMER);
     capture.key = CAPTURE_IDLE;
 
     PCWSTR status = hotkeyId ? L"就绪" : L"请设快捷键";
-    if (key && key != VK_ESCAPE)
+    if (apply && binding.key != VK_ESCAPE)
     {
-        if (!IsBindableHotkey(key, capture.modifiers))
+        if (!IsBindableHotkey(binding.key, binding.modifiers))
         {
             status = L"系统保留键";
         }
-        else if (SetHotkey(dialog, key, capture.modifiers))
+        else if (SetHotkey(dialog, binding))
         {
             status = SaveHotkey() ? L"已改键" : L"已改键，保存失败";
         }
@@ -406,7 +417,7 @@ static void ToggleCapture(HWND dialog)
     }
     if (capture.key != CAPTURE_IDLE)
     {
-        FinishCapture(dialog, 0);
+        FinishCapture(dialog, FALSE);
         return;
     }
     if (!SetTimer(dialog, ID_CAPTURE_TIMER, USER_TIMER_MINIMUM, NULL))
@@ -427,7 +438,7 @@ static void PollCapture(HWND dialog)
     {
         if (GetAsyncKeyState((int)capture.key) >= 0)
         {
-            FinishCapture(dialog, capture.key);
+            FinishCapture(dialog, TRUE);
         }
         return;
     }
@@ -443,8 +454,8 @@ static void PollCapture(HWND dialog)
     }
     else if (key)
     {
-        capture.key = key;
-        capture.modifiers = ReadModifiers(TRUE);
+        capture.key = (BYTE)key;
+        capture.modifiers = (BYTE)ReadModifiers(TRUE);
     }
 }
 
@@ -459,13 +470,13 @@ static BOOL HandleCaptureKey(HWND dialog, const MSG *message)
     UINT kind = message->message & ~(WM_SYSKEYDOWN ^ WM_KEYDOWN);
     if (kind == WM_KEYDOWN && capture.key == CAPTURE_READY && IsMainKey(key))
     {
-        capture.key = key;
-        capture.modifiers = ReadModifiers(FALSE);
+        capture.key = (BYTE)key;
+        capture.modifiers = (BYTE)ReadModifiers(FALSE);
     }
     else if (kind == WM_KEYUP && capture.key >= VK_BACK && key == capture.key)
     {
         // Wait for release so the captured press can't immediately start clicking.
-        FinishCapture(dialog, key);
+        FinishCapture(dialog, TRUE);
     }
     return TRUE;
 }
@@ -638,8 +649,7 @@ static INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wParam, LPA
                 }
                 else if (capture.key == CAPTURE_READY)
                 {
-                    capture.key = hotkey.key;
-                    capture.modifiers = hotkey.modifiers;
+                    capture = hotkey;
                 }
                 return TRUE;
             }
@@ -655,7 +665,7 @@ static INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wParam, LPA
             // Stop polling as soon as the dialog loses activation during capture.
             if (LOWORD(wParam) == WA_INACTIVE && capture.key != CAPTURE_IDLE)
             {
-                FinishCapture(dialog, 0);
+                FinishCapture(dialog, FALSE);
             }
             break;
 #endif

@@ -172,8 +172,18 @@ DialogProc:
     jz .Ltimer_failed
 
 #ifdef PICOCLICKER_WIDE_DIALOG
-    mov rcx, rsi
-    call PicoSelectedButton
+    mov edx, IDC_MIDDLE
+    call .Lread_button
+    cmp eax, 1                     // BST_CHECKED
+    mov eax, 32                    // MOUSEEVENTF_MIDDLEDOWN
+    je .Lsave_button
+    mov edx, IDC_RIGHT
+    call .Lread_button
+    cmp eax, 1
+    mov eax, 2                     // Left is the default if neither radio is checked.
+    jne .Lsave_button
+    mov al, 8                      // MOUSEEVENTF_RIGHTDOWN
+.Lsave_button:
 #else
     movzx eax, byte ptr [rdi + .Lselected_button]
     load_button_flags
@@ -204,14 +214,54 @@ DialogProc:
 // Callers know which transition occurred. The leaf helpers share their Win64
 // argument area and let the API return directly to the caller.
 #ifdef PICOCLICKER_WIDE_DIALOG
+.Lread_button:
+    // Read the actual radio state so keyboard and programmatic selection work too.
+    xor r9d, r9d
+    mov qword ptr [rsp + 40], r9
+    mov r8d, 0xf0                  // BM_GETCHECK
+    mov rcx, rsi
+    tail_import SendDlgItemMessageW
+
 .Lshow_start:
     xor edx, edx
     jmp .Ltoggle_label
 .Lshow_stop:
     mov edx, 1
+.seh_proc .Ltoggle_label
 .Ltoggle_label:
+    push rdi
+    .seh_pushreg rdi
+    push rbp
+    .seh_pushreg rbp
+    sub rsp, 40
+    .seh_stackalloc 40
+    .seh_endprologue
+    mov edi, edx
+    mov ebp, IDC_INTERVAL
+.Llock_control:
+    // The interval and radio IDs are contiguous. Leave Stop available.
     mov rcx, rsi
-    jmp PicoShowButton
+    mov edx, ebp
+    call_import GetDlgItem
+    mov rcx, rax
+    mov edx, edi
+    xor edx, 1                     // Enable only while stopped.
+    call_import EnableWindow
+    inc ebp
+    cmp ebp, IDC_RIGHT + 1
+    jne .Llock_control
+    load_status_text start
+    test edi, edi
+    jz .Lset_toggle
+    load_status_text stop
+.Lset_toggle:
+    mov al, IDC_TOGGLE
+    call .Lset_text
+    add rsp, 40
+    pop rbp
+    pop rdi
+    ret
+.seh_endproc
 #else
 .Lshow_start:
     lea rdx, [rip + .Lstart]

@@ -1,4 +1,4 @@
-#include "dialog_controls.h"
+#include <windows.h>
 
 // Named UTF-16 strings let the shared assembly callback use the Unicode controls.
 const WCHAR PicoText_ui_error[] = L"窗口创建失败";
@@ -11,12 +11,5 @@ const WCHAR PicoText_timer_error[] = L"计时器启动失败";
 const WCHAR PicoText_wait_error[] = L"计时失败";
 const WCHAR PicoText_title[] = L"PicoClicker";
 
-DWORD WINAPI PicoSelectedButton(HWND dialog)
-{
-    return SelectedMouseFlags(dialog);
-}
-
-void WINAPI PicoShowButton(HWND dialog, BOOL running)
-{
-    ShowLiteButton(dialog, running);
-}
+const WCHAR PicoText_start[] = L"开始";
+const WCHAR PicoText_stop[] = L"停止";

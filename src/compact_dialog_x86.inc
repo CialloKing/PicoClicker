@@ -106,6 +106,18 @@
     ret
 
 #ifdef PICOCLICKER_WIDE_DIALOG
+.Lread_button:
+    // Read the actual radio state so keyboard and programmatic selection work too.
+    xor eax, eax
+    push eax
+    push eax
+    mov al, 0xf0                   // BM_GETCHECK
+    push eax
+    push ecx
+    push esi
+    call_import SendDlgItemMessageW
+    ret
+
 .Lshow_start:
     xor eax, eax
     jmp .Ltoggle_label
@@ -114,9 +126,34 @@
     pop eax
 .Ltoggle_label:
     push edx
-    push eax
+    push edi
+    push ebp
+    mov edi, eax
+    push IDC_INTERVAL
+    pop ebp
+.Llock_control:
+    // The interval and radio IDs are contiguous. Leave Stop available.
+    push ebp
     push esi
-    call "_PicoShowButton@8"
+    call_import GetDlgItem
+    mov ecx, edi
+    xor ecx, 1                     // Enable only while stopped.
+    push ecx
+    push eax
+    call_import EnableWindow
+    inc ebp
+    cmp ebp, IDC_RIGHT + 1
+    jne .Llock_control
+    load_status_text start
+    test edi, edi
+    jz .Lset_toggle
+    load_status_text stop
+.Lset_toggle:
+    push IDC_TOGGLE
+    pop ecx
+    call .Lset_text
+    pop ebp
+    pop edi
     pop edx
 #else
 .Lshow_start:
@@ -227,8 +264,22 @@
     jz .Ltimer_failed
 
 #ifdef PICOCLICKER_WIDE_DIALOG
-    push esi
-    call "_PicoSelectedButton@4"
+    push IDC_MIDDLE
+    pop ecx
+    call .Lread_button
+    cmp eax, 1                     // BST_CHECKED
+    push 32                        // MOUSEEVENTF_MIDDLEDOWN
+    pop eax
+    je .Lsave_button
+    push IDC_RIGHT
+    pop ecx
+    call .Lread_button
+    cmp eax, 1
+    push 2                         // Left is the default if neither radio is checked.
+    pop eax
+    jne .Lsave_button
+    mov al, 8                      // MOUSEEVENTF_RIGHTDOWN
+.Lsave_button:
 #else
     movzx eax, byte ptr [edi + .Lselected_button]
     load_button_flags

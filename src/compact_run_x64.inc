@@ -71,8 +71,8 @@ PicoClickerEntry:
     lea r9, [rip + DialogProc]
     mov qword ptr [rsp + 32], r8
     call_import CREATE_DIALOG_API
-    mov rsi, rax
-    test rax, rax
+    xchg rax, rsi
+    test rsi, rsi
     jnz .Lwait
 
     // Keep the exit paths near the wait and message tests so they can branch short.

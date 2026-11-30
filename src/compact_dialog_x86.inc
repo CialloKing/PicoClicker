@@ -152,7 +152,7 @@
 .Lread_interval:
     // Each start captures the interval and button; edits only affect the next start.
     sub esp, .Ledit_space + 4
-    // The interval workspace holds both the edit text and the timer period.
+    // Keep the edit text on the protected frame and the parsed period in EBP.
     mov eax, dword ptr [ebx + .Lcookie_disp]
     xor eax, esp
     mov dword ptr [esp + .Ledit_space], eax
@@ -181,7 +181,7 @@
     cmp eax, 59999
     ja .Lbad_interval
     inc eax
-    mov dword ptr [esp], eax
+    xchg eax, ebp
     mov eax, dword ptr [edi + .Ltimer]
     test eax, eax
     jne .Lstart_timer
@@ -209,8 +209,7 @@
     add esp, .Ledit_space + 4
     ret
 .Lstart_timer:
-    mov ecx, dword ptr [esp]
-    imul eax, ecx, -10000          // A negative due time is relative.
+    imul eax, ebp, -10000          // A negative due time is relative.
     cdq
     push edx
     push eax
@@ -219,7 +218,7 @@
     push eax
     push eax
     push eax
-    push ecx
+    push ebp
     push edx
     push dword ptr [edi + .Ltimer]
     call_import SetWaitableTimer

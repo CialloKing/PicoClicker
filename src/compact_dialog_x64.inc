@@ -72,8 +72,8 @@ DialogProc:
     mov rsi, rcx
     lea rdi, [rip + picoRunData]
 
-    cmp dl, 1
-    je .Ltoggle
+    test dl, dl                    // Dispatch only reaches this frame with DL equal to 0 or 1.
+    jnz .Ltoggle
 
     xor eax, eax
     mov qword ptr [rsp + 32], rax
@@ -122,7 +122,8 @@ DialogProc:
     lea r9, [rsp + 48]
     mov qword ptr [rsp + 32], r9
     mov rcx, rsi
-    mov edx, IDC_INTERVAL
+    xor edx, edx
+    mov dl, IDC_INTERVAL
     lea r8d, [rdx + 0x0d - IDC_INTERVAL]  // WM_GETTEXT
     lea r9d, [rdx + 7 - IDC_INTERVAL]     // Read a sixth character to detect truncation.
     call_import UI_API(SendDlgItemMessage)
@@ -154,8 +155,8 @@ DialogProc:
     mov r9d, 0x100002              // SYNCHRONIZE | TIMER_MODIFY_STATE
     call_import UI_API(CreateWaitableTimerEx)
     mov qword ptr [rdi + .Ltimer], rax
-    mov rcx, rax
-    test rax, rax
+    xchg rax, rcx
+    test rcx, rcx
     jz .Ltimer_failed
 .Larm_timer:
     mov r8d, dword ptr [rsp + 48]

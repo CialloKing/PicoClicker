@@ -18,33 +18,16 @@
 .symidx "_DialogProc@16"
 
 .text
-#ifdef PICOCLICKER_XP
-.globl "_PicoClickerRun@0"
-.def "_PicoClickerRun@0"
-#else
 .globl "_PicoClickerEntry@0"
 .def "_PicoClickerEntry@0"
-#endif
     .scl 2
     .type 32
 .endef
-#ifdef PICOCLICKER_XP
-"_PicoClickerRun@0":
-#else
 "_PicoClickerEntry@0":
-#endif
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
-    mov eax, dword ptr [ebx + .Lcookie_disp]
-    test eax, eax
-    jz .Lbad_cookie
-    cmp eax, INITIAL_COOKIE
-    jne .Linitialize
-.Lbad_cookie:
-    push 13                        // ERROR_INVALID_DATA, supported by Windows XP.
-    call_import ExitProcess
 .Linitialize:
     lea edx, [ebp + .Ldialog_template@IMGREL]
     lea esi, [ebp + .Ldialog_encoding@IMGREL]

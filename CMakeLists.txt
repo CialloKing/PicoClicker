@@ -177,6 +177,7 @@ if(PICOCLICKER_LEGACY)
     )
     target_compile_options(PicoClickerXPLegacyImage PRIVATE
         "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
+        /GS- /guard:cf-
     )
     target_link_options(PicoClickerXPLegacyImage PRIVATE
         /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
@@ -184,7 +185,6 @@ if(PICOCLICKER_LEGACY)
         /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01 /MAP
         /SECTION:.rdata,RW
     )
-    target_link_libraries(PicoClickerXPLegacyImage PRIVATE libcmt libvcruntime)
     if(dos_stub)
         target_link_options(PicoClickerXPLegacyImage PRIVATE "/STUB:${dos_stub}")
         set_property(TARGET PicoClickerXPLegacyImage APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
@@ -226,7 +226,7 @@ if(PICOCLICKER_LEGACY)
         COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compact-experimental-pe.ps1"
             -Executable "$<TARGET_FILE:PicoClickerXPLegacyImage>" -OutputFile "${xp_legacy_exe}"
-            -AllowWritableConstants
+            -AllowWritableConstants -NoStackCookie
         DEPENDS PicoClickerXPLegacyImage scripts/compact-experimental-pe.ps1 scripts/compact-pe.ps1
         COMMENT "Packing the XP Legacy compact PE"
         VERBATIM

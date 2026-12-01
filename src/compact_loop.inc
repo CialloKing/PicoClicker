@@ -13,8 +13,12 @@
 // Win64 reserves 48 bytes for outgoing arguments, followed by the edit and cookie.
 .set .Ldialog_stack, (48 + .Ledit_space + 8 + 15) & -16
 
-// The loader's cookie immediately precedes the first IAT slot in both images.
+// The loader cookie is kept only by editions that protect assembly stack frames.
 .section .idata$4,"dr"
+#ifdef PICOCLICKER_XP
+.set .Liat_base_offset, 0
+.set .Lcookie_disp, 0
+#else
 #ifdef __i386__
 .set .Liat_base_offset, 0
 .p2align 2
@@ -32,6 +36,7 @@ __security_cookie:
 .if .Lcookie_disp < -128
     .error "The stack cookie must be within 128 bytes before the IAT base"
 .endif
+#endif
 
 #ifdef __x86_64__
 .macro access_iat_cookie opcode, modrm
@@ -84,6 +89,7 @@ __security_cookie:
 .text
 // Both assembly frames check their decoded stack cookie before returning or exiting.
 // A mismatch still terminates through Windows FAST_FAIL_STACK_COOKIE_CHECK.
+#ifndef PICOCLICKER_XP
 .Lcheck_cookie:
 #ifdef __i386__
     cmp ecx, dword ptr [ebx + .Lcookie_disp]
@@ -109,5 +115,8 @@ __security_cookie:
     int 0x29
 #endif
     int3
+#endif
 
+#ifndef PICOCLICKER_XP
 #include "compact_guard_slots.inc"
+#endif

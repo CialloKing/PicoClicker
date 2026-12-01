@@ -45,7 +45,7 @@ cmake --build build/crt-cookie-x64 --target PicoClicker
 
 ### Windows XP 版
 
-XP Lite 和 XP Legacy 面向 Windows XP SP3 x86，使用 XP 支持的系统 API、CRT 栈 Cookie 初始化，并通过软件轮询抑制 F1 长按重复触发。XP Lite 使用等待计时器并保留常规 PE 布局。XP Legacy 使用普通 `WM_TIMER` 调度连点，通过系统托管的模态对话框处理消息，采用汇编入口、紧凑导入表和实验性 PE 打包，并省去应用清单资源。其定时精度和最小间隔受系统定时器分辨率及消息队列调度影响。使用 x86 交叉编译环境构建：
+XP Lite 和 XP Legacy 面向 Windows XP SP3 x86，使用 XP 支持的系统 API，并通过软件轮询抑制 F1 长按重复触发。XP Lite 使用等待计时器、CRT 栈 Cookie 初始化并保留常规 PE 布局。XP Legacy 以汇编入口启动，不链接 CRT，不启用 CFG 或栈 Cookie，使用普通 `WM_TIMER` 调度连点，通过系统托管的模态对话框处理消息，采用紧凑导入表和实验性 PE 打包，并省去应用清单资源。其定时精度和最小间隔受系统定时器分辨率及消息队列调度影响。使用 x86 交叉编译环境构建：
 
 ```bat
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64_x86

@@ -201,7 +201,7 @@ try {
                 $inspectedImage = Join-Path $legacyFolder 'PicoClicker-XP-Legacy-linked.exe'
                 $repacked = Join-Path $staging.FullName 'repacked-xp-legacy.exe'
                 & (Join-Path $PSScriptRoot 'compact-experimental-pe.ps1') -Executable $inspectedImage `
-                    -OutputFile $repacked -AllowWritableConstants | Out-Null
+                    -OutputFile $repacked -AllowWritableConstants -NoStackCookie | Out-Null
                 if ((Get-FileHash -LiteralPath $repacked).Hash -ne (Get-FileHash -LiteralPath $inputFile).Hash) {
                     throw "$($executable.Name) differs from the linked XP Legacy image after packing. Rebuild the target."
                 }
@@ -232,8 +232,8 @@ try {
                 $width = 4
                 $iat = (Get-HexField $pe ImageBase) + (Get-HexField $pe IATRVA)
                 if ([regex]::Matches($pe, '(?m)^\s*ImportLookupTableRVA: 0x0\s*$').Count -ne 2 -or
-                    (Get-HexField $pe SecurityCookie) + $width -ne $iat) {
-                    throw "$($executable.Name) has an unexpected compact import table or stack cookie."
+                    (Get-HexField $pe SecurityCookie) -ne 0) {
+                    throw "$($executable.Name) has an unexpected compact import table or stack cookie field."
                 }
             }
             if (!$target.Compact) {

@@ -24,10 +24,6 @@
 .Lkernel_iat:
 #ifdef PICOCLICKER_XP
     import ExitProcess, 4
-    import GetCurrentProcessId, 0
-    import GetCurrentThreadId, 0
-    import GetSystemTimeAsFileTime, 4
-    import QueryPerformanceCounter, 4
 #endif
 #ifndef PICOCLICKER_XP
     import CancelWaitableTimer, 4

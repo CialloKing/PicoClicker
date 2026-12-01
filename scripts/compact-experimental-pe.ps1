@@ -3,6 +3,7 @@ param(
     [string] $Executable,
     [Parameter(Mandatory = $true)]
     [string] $OutputFile,
+    [switch] $NoStackCookie,
     [switch] $AllowWritableConstants
 )
 
@@ -240,26 +241,29 @@ try {
         $readOnly.Offset + $readOnly.RawSize -ne $image.Length) {
         throw 'Unexpected on-disk layout in the compact experimental PE.'
     }
-    # Both assemblies address the cookie and preceding text relative to FirstThunk.
+    # Cookie-enabled images address preceding text relative to FirstThunk.
     $isPE32 = [BitConverter]::ToUInt16($image, $optional) -eq 0x10b
     $config = [BitConverter]::ToUInt32($image, $directories + 80)
     $iat = [BitConverter]::ToUInt32($image, $directories + 96)
     $cookieField = if ($isPE32) { 60 } else { 88 }
     $pointerSize = if ($isPE32) { 4 } else { 8 }
-    if ($config -lt $readOnly.Rva -or $config + $cookieField + $pointerSize -gt $readOnly.Rva + $readOnly.Size -or
-        $iat - $pointerSize -lt $readOnly.Rva -or $iat -ge $readOnly.Rva + $readOnly.Size) {
+    if ($config -lt $readOnly.Rva -or $iat -ge $readOnly.Rva + $readOnly.Size -or
+        (!$NoStackCookie -and ($config + $cookieField + $pointerSize -gt $readOnly.Rva + $readOnly.Size -or
+            $iat - $pointerSize -lt $readOnly.Rva))) {
         throw 'Missing the experimental load config or IAT.'
     }
-    $cookieOffset = $readOnly.Offset + $config - $readOnly.Rva + $cookieField
-    if ($isPE32) {
-        $cookie = [BitConverter]::ToUInt32($image, $cookieOffset)
-        $imageBase = [BitConverter]::ToUInt32($image, $optional + 28)
-    } else {
-        $cookie = [BitConverter]::ToUInt64($image, $cookieOffset)
-        $imageBase = [BitConverter]::ToUInt64($image, $optional + 24)
-    }
-    if ($cookie -ne $imageBase + $iat - $pointerSize) {
-        throw 'Expected the experimental stack cookie immediately before the IAT.'
+    if (!$NoStackCookie) {
+        $cookieOffset = $readOnly.Offset + $config - $readOnly.Rva + $cookieField
+        if ($isPE32) {
+            $cookie = [BitConverter]::ToUInt32($image, $cookieOffset)
+            $imageBase = [BitConverter]::ToUInt32($image, $optional + 28)
+        } else {
+            $cookie = [BitConverter]::ToUInt64($image, $cookieOffset)
+            $imageBase = [BitConverter]::ToUInt64($image, $optional + 24)
+        }
+        if ($cookie -ne $imageBase + $iat - $pointerSize) {
+            throw 'Expected the experimental stack cookie immediately before the IAT.'
+        }
     }
 
     # Moving the relocations can free space for import names even when it saves

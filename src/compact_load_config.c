@@ -1,7 +1,6 @@
 #include <stddef.h>
 #include <windows.h>
 
-extern UINT_PTR __security_cookie;
 #ifdef _M_IX86
 extern PVOID __safe_se_handler_table[];
 extern BYTE __safe_se_handler_count;
@@ -70,7 +69,7 @@ _Static_assert(sizeof(LoadConfig) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, Dynam
 const LoadConfig _load_config_used =
 {
     .size = sizeof(LoadConfig),
-    .securityCookie = (UINT_PTR)&__security_cookie,
+    // XP Legacy has no stack-cookie instrumentation or cookie storage.
 #ifdef _M_IX86
     .handlerTable = (UINT_PTR)__safe_se_handler_table,
     .handlerCount = (UINT_PTR)&__safe_se_handler_count,

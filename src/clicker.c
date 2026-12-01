@@ -824,7 +824,7 @@ done:
 }
 #endif
 
-#ifdef INITIAL_COOKIE
+#if defined(INITIAL_COOKIE) && !defined(PICOCLICKER_XP_COMPACT)
 #if defined(PICOCLICKER_XP_COMPACT)
 // The compact import object owns this slot so the cookie can sit beside the IAT.
 #elif defined(PICOCLICKER_LOADER_COOKIE)
@@ -842,7 +842,7 @@ __declspec(align(64)) UINT_PTR __security_cookie;
 UINT_PTR __security_cookie_complement;
 #endif
 
-#if !defined(PICOCLICKER_ASM_RUN) || defined(PICOCLICKER_XP_COMPACT)
+#if !defined(PICOCLICKER_ASM_RUN)
 void __cdecl __security_init_cookie(void);
 
 // The linker already supplies the module base needed to load the dialog resource.

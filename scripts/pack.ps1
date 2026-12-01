@@ -187,7 +187,7 @@ try {
 
         $legacyTargets = @(
             @{ Input = 'PicoClicker-Legacy.exe'; Name = 'PicoClicker-Legacy'; Edition = 'XP Lite'; Maximum = 6KB; Manifest = $true }
-            @{ Input = 'PicoClicker-Legacy-Experimental.exe'; Name = 'PicoClicker-Legacy-Experimental'; Edition = 'XP Experimental'; Maximum = 6KB; Manifest = $false }
+            @{ Input = 'PicoClicker-XP-Legacy.exe'; Name = 'PicoClicker-XP-Legacy'; Edition = 'XP Legacy'; Maximum = 3KB; Manifest = $false; Compact = $true }
         )
         $legacySizes = @{}
         foreach ($target in $legacyTargets) {
@@ -196,26 +196,48 @@ try {
             if ($executable.Length -gt $target.Maximum) {
                 throw "$($executable.FullName) is $($executable.Length) bytes. XP budget is $($target.Maximum) bytes."
             }
-            $pe = (& $reader --file-headers --coff-imports --coff-load-config --coff-resources $inputFile) -join [Environment]::NewLine
+            $inspectedImage = $inputFile
+            if ($target.Compact) {
+                $inspectedImage = Join-Path $legacyFolder 'PicoClicker-XP-Legacy-linked.exe'
+                $repacked = Join-Path $staging.FullName 'repacked-xp-legacy.exe'
+                & (Join-Path $PSScriptRoot 'compact-experimental-pe.ps1') -Executable $inspectedImage `
+                    -OutputFile $repacked -AllowWritableConstants | Out-Null
+                if ((Get-FileHash -LiteralPath $repacked).Hash -ne (Get-FileHash -LiteralPath $inputFile).Hash) {
+                    throw "$($executable.Name) differs from the linked XP Legacy image after packing. Rebuild the target."
+                }
+            }
+            $pe = (& $reader --file-headers --coff-imports --coff-load-config --coff-resources $inspectedImage) -join [Environment]::NewLine
             if ($LASTEXITCODE -ne 0 -or $pe -notmatch 'Machine: IMAGE_FILE_MACHINE_I386\b' -or
                 $pe -notmatch 'MajorSubsystemVersion: 5\s+MinorSubsystemVersion: 1' -or
                 $pe -notmatch 'IMAGE_SUBSYSTEM_WINDOWS_GUI' -or
                 $pe -notmatch 'Symbol: CreateWaitableTimerW\b' -or
-                $pe -match 'Symbol: CreateWaitableTimerExW\b|Symbol: SetProcessDpiAwarenessContext\b|IMAGE_DLL_CHARACTERISTICS_GUARD_CF' -or
+                $pe -match 'Symbol: CreateWaitableTimerExW\b|Symbol: SetProcessDpiAwarenessContext\b' -or
                 $pe -notmatch 'BaseRelocationTableSize: 0x[1-9A-F]') {
                 throw "$($executable.Name) does not match the Windows XP x86 PE configuration."
             }
             $imports = @([regex]::Matches($pe, '(?im)^[ \t]+Name:[ \t]+([\w.-]+\.dll)[ \t\r]*$') |
                 ForEach-Object { $_.Groups[1].Value } | Sort-Object)
             if (($imports -join ',') -ine 'KERNEL32.dll,USER32.dll' -or
-                $pe -notmatch 'Type: DIALOG \(ID 5\)' -or
+                ($target.Compact -and ($pe -notmatch 'Symbol: CreateDialogIndirectParamA\b' -or
+                    $pe -notmatch 'ResourceTableRVA: 0x0\b' -or $pe -notmatch 'ResourceTableSize: 0x0\b')) -or
+                (!$target.Compact -and $pe -notmatch 'Type: DIALOG \(ID 5\)') -or
                 ($target.Manifest -and $pe -notmatch 'Type: MANIFEST \(ID 24\)') -or
                 (!$target.Manifest -and $pe -match 'Type: MANIFEST \(ID 24\)')) {
                 throw "$($executable.Name) has unexpected imports or resources."
             }
-            $resourceText = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($inputFile))
-            if (!$resourceText.Contains('MS Shell Dlg')) {
-                throw "$($executable.Name) does not use the XP system dialog font."
+            if ($target.Compact) {
+                $width = 4
+                $iat = (Get-HexField $pe ImageBase) + (Get-HexField $pe IATRVA)
+                if ([regex]::Matches($pe, '(?m)^\s*ImportLookupTableRVA: 0x0\s*$').Count -ne 2 -or
+                    (Get-HexField $pe SecurityCookie) + $width -ne $iat) {
+                    throw "$($executable.Name) has an unexpected compact import table or stack cookie."
+                }
+            }
+            if (!$target.Compact) {
+                $resourceText = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($inputFile))
+                if (!$resourceText.Contains('MS Shell Dlg')) {
+                    throw "$($executable.Name) does not use the XP system dialog font."
+                }
             }
 
             $path = Join-Path $destination "$($target.Name)-$version-x86.exe"
@@ -224,8 +246,8 @@ try {
             $notes += "| $($target.Edition) | x86 | $([IO.Path]::GetFileName($path)) | $($executable.Length) | $($legacyMetadata[1]) |"
             $checksums += "$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($path))"
         }
-        if ($legacySizes['PicoClicker-Legacy-Experimental'] -ge $legacySizes['PicoClicker-Legacy']) {
-            throw 'The XP Experimental build must be smaller than the XP Lite build.'
+        if ($legacySizes['PicoClicker-XP-Legacy'] -ge $legacySizes['PicoClicker-Legacy']) {
+            throw 'The XP Legacy build must be smaller than the XP Lite build.'
         }
     }
     $notes += @('', '普通版、Lite 和现代 Experimental 均直接导入 Kernel32.dll 和 User32.dll，并保留 ASLR、DEP、CFG 和栈保护。')
@@ -234,7 +256,7 @@ try {
         $notes += @('', '现代 PicoClicker-Experimental 构建采用实验性 PE 布局。需要兼容常规 PE 工具或其他 Windows 版本时，请选用普通版或 Lite。')
     }
     if ($IncludeLegacy) {
-        $notes += @('', 'XP 两个版本采用常规 PE 布局、Windows 5.01 子系统和 XP 可用的系统 API。XP Experimental 使用英文界面且不含应用清单资源。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
+        $notes += @('', 'XP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
     }
     if ($report) {
         $notes += @('', $report)

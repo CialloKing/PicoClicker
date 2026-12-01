@@ -45,7 +45,7 @@ cmake --build build/crt-cookie-x64 --target PicoClicker
 
 ### Windows XP 版
 
-XP Lite 和 XP Experimental 均采用常规 PE 布局，目标系统为 Windows XP SP3 x86。两者使用 XP 支持的等待计时器和 CRT 栈 Cookie 初始化，并以软件轮询抑制 F1 长按重复触发。Experimental 使用英文界面，省去应用清单资源以压缩文件体积。两者均不启用高 DPI 感知和 CFG。使用 x86 交叉编译环境构建：
+XP Lite 和 XP Legacy 面向 Windows XP SP3 x86，使用 XP 支持的等待计时器和 CRT 栈 Cookie 初始化，并通过软件轮询抑制 F1 长按重复触发。XP Lite 保留常规 PE 布局。XP Legacy 使用汇编入口、紧凑导入表和实验性 PE 打包，采用英文界面并省去独立对话框与应用清单资源，以减小文件体积。使用 x86 交叉编译环境构建：
 
 ```bat
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64_x86
@@ -53,7 +53,7 @@ cmake --preset release-xp-x86
 cmake --build --preset release-xp-x86
 ```
 
-输出为 `build/release-xp-x86/PicoClicker-Legacy.exe` 和 `build/release-xp-x86/PicoClicker-Legacy-Experimental.exe`。目前仅提供 x86 构建，尚未在 XP 虚拟机或实体机上实测。
+输出包括 `build/release-xp-x86/PicoClicker-Legacy.exe` 和 `build/release-xp-x86/PicoClicker-XP-Legacy.exe`。目前仅提供 x86 构建，尚未在 XP 虚拟机或实体机上实测。
 
 ### 实验性极简版
 

@@ -1,6 +1,6 @@
 # PicoClicker
 
-PicoClicker 是一个原生 Windows 鼠标连点器，追求尽可能小的软件体积。普通版和极限精简版各有 x86、x64 两个构建，每个构建都是一份可离线运行的 EXE。高精度计时需要 Windows 10 1803 或更新版本。普通版和极限精简版启动时请求管理员权限，以便向同为管理员权限的窗口发送点击。
+PicoClicker 是一个原生 Windows 鼠标连点器，追求尽可能小的软件体积。普通版和极限精简版各有 x86、x64 两个构建，每个构建都是一份可离线运行的 EXE。高精度计时需要 Windows 10 1803 或更新版本。Windows XP SP3 另提供 x86 Legacy Lite 和 Experimental 构建。普通版和极限精简版启动时请求管理员权限，以便向同为管理员权限的窗口发送点击。
 
 （本项目纯AI生成，绝无手写代码）
 
@@ -45,7 +45,7 @@ cmake --build build/crt-cookie-x64 --target PicoClicker
 
 ### Windows XP 版
 
-XP 版是使用常规 PE 布局的 x86 Lite 构建，目标系统为 Windows XP SP3。它使用 XP 支持的等待计时器和 CRT 栈 Cookie 初始化，且以软件轮询抑制 F1 长按重复触发。该版本不包含高 DPI 感知和 CFG。使用 x86 交叉编译环境构建：
+XP Lite 和 XP Experimental 均采用常规 PE 布局，目标系统为 Windows XP SP3 x86。两者使用 XP 支持的等待计时器和 CRT 栈 Cookie 初始化，并以软件轮询抑制 F1 长按重复触发。Experimental 使用英文界面，省去应用清单资源以压缩文件体积。两者均不启用高 DPI 感知和 CFG。使用 x86 交叉编译环境构建：
 
 ```bat
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64_x86
@@ -53,7 +53,7 @@ cmake --preset release-xp-x86
 cmake --build --preset release-xp-x86
 ```
 
-输出为 `build/release-xp-x86/PicoClicker-Legacy.exe`。目前提供 x86 构建，且尚未在 XP 虚拟机或实体机上实测。
+输出为 `build/release-xp-x86/PicoClicker-Legacy.exe` 和 `build/release-xp-x86/PicoClicker-Legacy-Experimental.exe`。目前仅提供 x86 构建，尚未在 XP 虚拟机或实体机上实测。
 
 ### 实验性极简版
 
@@ -93,7 +93,7 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 
 脚本核对成品的架构、体积、导入表、资源和 PE 保护配置，然后在 `dist/v<版本>` 写入四份 EXE、SHA-256 校验值和发布说明。比对体积时以 `dist` 中的成品为准。
 
-构建两种架构的实验版后，可在打包命令末尾加 `-IncludeExperimental`，将它们一并纳入发布说明和校验清单。
+构建两种架构的现代 Experimental 版及 XP x86 两个 Legacy 版后，使用 `-IncludeExperimental -IncludeLegacy` 将八个版本一并纳入发布说明和校验清单。
 
 普通版的体积上限为 x86 9 KiB、x64 13 KiB，极限精简版的上限为 x86 6 KiB、x64 7.5 KiB。
 

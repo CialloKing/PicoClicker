@@ -2,10 +2,16 @@
 #define PICOCLICKER_RESOURCE_H
 
 // Select the same labels in C and in the dialog resource. RC encodes its own strings.
-#if defined(PICOCLICKER_ASCII)
+#if defined(RC_INVOKED)
+#if defined(PICOCLICKER_ASCII) || defined(PICOCLICKER_LEGACY_EXPERIMENTAL)
 #define PICO_TEXT(localized, english) english
-#elif defined(RC_INVOKED)
+#else
 #define PICO_TEXT(localized, english) localized
+#endif
+#elif defined(PICOCLICKER_ASCII)
+#define PICO_TEXT(localized, english) english
+#elif defined(PICOCLICKER_LEGACY_EXPERIMENTAL)
+#define PICO_TEXT(localized, english) TEXT(english)
 #else
 #define PICO_TEXT(localized, english) TEXT(localized)
 #endif

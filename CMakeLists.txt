@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.29)
-project(PicoClicker VERSION 0.4.20 LANGUAGES C RC)
+project(PicoClicker VERSION 0.4.21 LANGUAGES C RC)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "PicoClicker requires the Windows SDK and an MSVC-compatible compiler.")
@@ -132,27 +132,34 @@ if(PICOCLICKER_LEGACY)
 
     set(legacy_compile_options ${compile_options})
     list(REMOVE_ITEM legacy_compile_options /guard:cf)
-    add_executable(PicoClickerLegacy WIN32 src/clicker.c src/clicker.rc)
-    set_target_properties(PicoClickerLegacy PROPERTIES
-        C_STANDARD 11
-        C_STANDARD_REQUIRED YES
-        C_EXTENSIONS NO
-        MSVC_RUNTIME_LIBRARY MultiThreaded
-        OUTPUT_NAME PicoClicker-Legacy
-    )
-    target_compile_definitions(PicoClickerLegacy PRIVATE
-        WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
-        PICOCLICKER_LITE PICOCLICKER_LEGACY
-    )
-    target_compile_options(PicoClickerLegacy PRIVATE
-        "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
-    )
-    target_link_options(PicoClickerLegacy PRIVATE
-        /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
-        /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
-        /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
-    )
-    target_link_libraries(PicoClickerLegacy PRIVATE kernel32 user32 libcmt libvcruntime)
+    foreach(legacy_target PicoClickerLegacy PicoClickerLegacyExperimental)
+        add_executable(${legacy_target} WIN32 src/clicker.c src/clicker.rc)
+        set_target_properties(${legacy_target} PROPERTIES
+            C_STANDARD 11
+            C_STANDARD_REQUIRED YES
+            C_EXTENSIONS NO
+            MSVC_RUNTIME_LIBRARY MultiThreaded
+        )
+        target_compile_definitions(${legacy_target} PRIVATE
+            WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
+            PICOCLICKER_LITE PICOCLICKER_LEGACY
+        )
+        if(legacy_target STREQUAL "PicoClickerLegacyExperimental")
+            set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy-Experimental)
+            target_compile_definitions(${legacy_target} PRIVATE PICOCLICKER_LEGACY_EXPERIMENTAL)
+        else()
+            set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy)
+        endif()
+        target_compile_options(${legacy_target} PRIVATE
+            "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
+        )
+        target_link_options(${legacy_target} PRIVATE
+            /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
+            /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
+            /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
+        )
+        target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
+    endforeach()
 endif()
 
 if(guard_memcpy_source)

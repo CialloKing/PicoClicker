@@ -3,7 +3,9 @@
 #include "resource.h"
 
 #ifndef PICOCLICKER_DIALOG_ONLY
+#ifndef PICOCLICKER_LEGACY_EXPERIMENTAL
 1 RT_MANIFEST "clicker.manifest"
+#endif
 #endif
 
 #ifdef PICOCLICKER_LITE
@@ -15,7 +17,11 @@
 IDD_MAIN DIALOG 0, 0, 174, 83 + HOTKEY_ROW_HEIGHT
 STYLE DS_CENTER | DS_SETFONT | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
 CAPTION "PicoClicker"
+#ifdef PICOCLICKER_LEGACY
+FONT 8, "MS Shell Dlg"
+#else
 FONT 9, "Segoe UI"
+#endif
 BEGIN
     LTEXT PICO_TEXT("间隔 (ms)", "ms"), -1, 7, 9, 59, 11
     // Initialize the interval in the resource without a startup API call.

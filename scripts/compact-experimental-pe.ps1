@@ -247,8 +247,9 @@ try {
     $iat = [BitConverter]::ToUInt32($image, $directories + 96)
     $cookieField = if ($isPE32) { 60 } else { 88 }
     $pointerSize = if ($isPE32) { 4 } else { 8 }
-    if ($config -lt $readOnly.Rva -or $iat -ge $readOnly.Rva + $readOnly.Size -or
-        (!$NoStackCookie -and ($config + $cookieField + $pointerSize -gt $readOnly.Rva + $readOnly.Size -or
+    if ($iat -ge $readOnly.Rva + $readOnly.Size -or
+        (!$NoStackCookie -and ($config -lt $readOnly.Rva -or
+            $config + $cookieField + $pointerSize -gt $readOnly.Rva + $readOnly.Size -or
             $iat - $pointerSize -lt $readOnly.Rva))) {
         throw 'Missing the experimental load config or IAT.'
     }

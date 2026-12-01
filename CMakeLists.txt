@@ -161,7 +161,7 @@ if(PICOCLICKER_LEGACY)
         message(FATAL_ERROR "The XP Legacy compact image requires clang-cl, LLD and PowerShell.")
     endif()
 
-    add_executable(PicoClickerXPLegacyImage WIN32 src/clicker.c src/compact_load_config.c)
+    add_executable(PicoClickerXPLegacyImage WIN32 src/clicker.c)
     set_target_properties(PicoClickerXPLegacyImage PROPERTIES
         EXCLUDE_FROM_ALL TRUE
         OUTPUT_NAME PicoClicker-XP-Legacy-linked
@@ -173,7 +173,7 @@ if(PICOCLICKER_LEGACY)
     target_compile_definitions(PicoClickerXPLegacyImage PRIVATE
         WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0501
         PICOCLICKER_LITE PICOCLICKER_LEGACY PICOCLICKER_ASCII
-        PICOCLICKER_ASM_RUN PICOCLICKER_XP_COMPACT PICOCLICKER_MIN_LOAD_CONFIG
+        PICOCLICKER_ASM_RUN PICOCLICKER_XP_COMPACT
     )
     target_compile_options(PicoClickerXPLegacyImage PRIVATE
         "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"

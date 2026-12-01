@@ -229,11 +229,9 @@ try {
                 throw "$($executable.Name) has unexpected imports or resources."
             }
             if ($target.Compact) {
-                $width = 4
-                $iat = (Get-HexField $pe ImageBase) + (Get-HexField $pe IATRVA)
                 if ([regex]::Matches($pe, '(?m)^\s*ImportLookupTableRVA: 0x0\s*$').Count -ne 2 -or
-                    (Get-HexField $pe SecurityCookie) -ne 0) {
-                    throw "$($executable.Name) has an unexpected compact import table or stack cookie field."
+                    (Get-HexField $pe LoadConfigTableSize) -ne 0) {
+                    throw "$($executable.Name) has an unexpected compact import table or Load Config."
                 }
             }
             if (!$target.Compact) {

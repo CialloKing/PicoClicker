@@ -95,6 +95,10 @@ __security_cookie:
 .Lguard_check_fallback:
     ret
 .Lcookie_failed:
+#ifdef PICOCLICKER_XP
+    push 13                        // Avoid the Vista-era fast-fail instruction on XP.
+    call_import ExitProcess
+#else
 #ifdef __i386__
     push 2                         // FAST_FAIL_STACK_COOKIE_CHECK
     pop ecx
@@ -103,6 +107,7 @@ __security_cookie:
     mov cl, 2                      // FAST_FAIL_STACK_COOKIE_CHECK
 #endif
     int 0x29
+#endif
     int3
 
 #include "compact_guard_slots.inc"

@@ -825,7 +825,9 @@ done:
 #endif
 
 #ifdef INITIAL_COOKIE
-#ifdef PICOCLICKER_LOADER_COOKIE
+#if defined(PICOCLICKER_XP_COMPACT)
+// The compact import object owns this slot so the cookie can sit beside the IAT.
+#elif defined(PICOCLICKER_LOADER_COOKIE)
 // The loader replaces the on-disk sentinel. Keeping it with the read-only data
 // lets the entire writable section remain zero-initialized on disk.
 // The assembly build places this symbol immediately before its IAT.
@@ -840,7 +842,7 @@ __declspec(align(64)) UINT_PTR __security_cookie;
 UINT_PTR __security_cookie_complement;
 #endif
 
-#ifndef PICOCLICKER_ASM_RUN
+#if !defined(PICOCLICKER_ASM_RUN) || defined(PICOCLICKER_XP_COMPACT)
 void __cdecl __security_init_cookie(void);
 
 // The linker already supplies the module base needed to load the dialog resource.
@@ -849,7 +851,7 @@ extern IMAGE_DOS_HEADER __ImageBase;
 // Initialize the cookie before entering any function that may have a protected stack frame.
 __declspec(safebuffers) void WINAPI PicoClickerEntry(void)
 {
-#ifdef PICOCLICKER_LOADER_COOKIE
+#if defined(PICOCLICKER_LOADER_COOKIE) && !defined(PICOCLICKER_XP_COMPACT)
     // Read the value the loader wrote, even though this code never stores to the slot.
     UINT_PTR cookie = *(volatile UINT_PTR *)&__security_cookie;
     if (!cookie || cookie == INITIAL_COOKIE)
@@ -881,6 +883,11 @@ __declspec(safebuffers) void WINAPI PicoClickerEntry(void)
 #ifndef PICOCLICKER_LEGACY
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
+#ifdef PICOCLICKER_XP_COMPACT
+    extern void WINAPI PicoClickerRun(void);
+    PicoClickerRun();
+#else
     ExitProcess((UINT)Run((HINSTANCE)&__ImageBase));
+#endif
 }
 #endif

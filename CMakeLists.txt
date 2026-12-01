@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.29)
-project(PicoClicker VERSION 0.4.22 LANGUAGES C RC)
+project(PicoClicker VERSION 0.4.23 LANGUAGES C RC)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "PicoClicker requires the Windows SDK and an MSVC-compatible compiler.")
@@ -132,7 +132,7 @@ if(PICOCLICKER_LEGACY)
 
     set(legacy_compile_options ${compile_options})
     list(REMOVE_ITEM legacy_compile_options /guard:cf)
-    foreach(legacy_target PicoClickerLegacy PicoClickerLegacyExperimental)
+    foreach(legacy_target PicoClickerLegacy)
         add_executable(${legacy_target} WIN32 src/clicker.c src/clicker.rc)
         set_target_properties(${legacy_target} PROPERTIES
             C_STANDARD 11
@@ -144,12 +144,7 @@ if(PICOCLICKER_LEGACY)
             WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
             PICOCLICKER_LITE PICOCLICKER_LEGACY
         )
-        if(legacy_target STREQUAL "PicoClickerLegacyExperimental")
-            set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy-Experimental)
-            target_compile_definitions(${legacy_target} PRIVATE PICOCLICKER_LEGACY_EXPERIMENTAL)
-        else()
-            set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy)
-        endif()
+        set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy)
         target_compile_options(${legacy_target} PRIVATE
             "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
         )
@@ -158,17 +153,85 @@ if(PICOCLICKER_LEGACY)
             /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
             /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
         )
-        if(legacy_target STREQUAL "PicoClickerLegacyExperimental")
-            # The short DOS stub leaves more room for the PE headers and the merged
-            # read-only data avoids spending a file-alignment block on another section.
-            if(dos_stub)
-                target_link_options(${legacy_target} PRIVATE "/STUB:${dos_stub}")
-                set_property(TARGET ${legacy_target} APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
-            endif()
-            target_link_options(${legacy_target} PRIVATE /MERGE:.rdata=.text)
-        endif()
         target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
     endforeach()
+
+    if(NOT PICOCLICKER_POWERSHELL OR NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR
+        NOT CMAKE_LINKER_TYPE STREQUAL "LLD")
+        message(FATAL_ERROR "The XP Legacy compact image requires clang-cl, LLD and PowerShell.")
+    endif()
+
+    add_executable(PicoClickerXPLegacyImage WIN32 src/clicker.c src/compact_load_config.c)
+    set_target_properties(PicoClickerXPLegacyImage PROPERTIES
+        EXCLUDE_FROM_ALL TRUE
+        OUTPUT_NAME PicoClicker-XP-Legacy-linked
+        C_STANDARD 11
+        C_STANDARD_REQUIRED YES
+        C_EXTENSIONS NO
+        MSVC_RUNTIME_LIBRARY MultiThreaded
+    )
+    target_compile_definitions(PicoClickerXPLegacyImage PRIVATE
+        WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0501
+        PICOCLICKER_LITE PICOCLICKER_LEGACY PICOCLICKER_ASCII
+        PICOCLICKER_ASM_RUN PICOCLICKER_XP_COMPACT PICOCLICKER_MIN_LOAD_CONFIG
+    )
+    target_compile_options(PicoClickerXPLegacyImage PRIVATE
+        "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
+    )
+    target_link_options(PicoClickerXPLegacyImage PRIVATE
+        /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
+        /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
+        /GUARD:CF,NOLONGJMP /SAFESEH /SUBSYSTEM:WINDOWS,5.01 /MAP
+        /SECTION:.rdata,RW
+    )
+    target_link_libraries(PicoClickerXPLegacyImage PRIVATE libcmt libvcruntime)
+    if(dos_stub)
+        target_link_options(PicoClickerXPLegacyImage PRIVATE "/STUB:${dos_stub}")
+        set_property(TARGET PicoClickerXPLegacyImage APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
+    endif()
+    set(experimental_dir "${CMAKE_CURRENT_BINARY_DIR}")
+    set(xp_dialog_resource "${experimental_dir}/PicoClicker-XP-LegacyDialog.res")
+    set(xp_dialog_template "${experimental_dir}/PicoClicker-XP-LegacyDialog.inc")
+    add_custom_command(
+        OUTPUT "${xp_dialog_template}"
+        BYPRODUCTS "${xp_dialog_resource}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${experimental_dir}"
+        COMMAND "${CMAKE_RC_COMPILER}" /nologo /dPICOCLICKER_LITE /dPICOCLICKER_ASCII
+            /dPICOCLICKER_LEGACY /dPICOCLICKER_LEGACY_EXPERIMENTAL /dPICOCLICKER_DIALOG_ONLY
+            /fo "${xp_dialog_resource}" "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.rc"
+        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1"
+            -Resource "${xp_dialog_resource}" -OutputFile "${xp_dialog_template}" -EncodeWords
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1" src/clicker.rc src/resource.h
+        VERBATIM
+    )
+    set(xp_import_object "${experimental_dir}/PicoClicker-XP-LegacyAsm.obj")
+    add_custom_command(
+        OUTPUT "${xp_import_object}"
+        BYPRODUCTS "${experimental_dir}/PicoClicker-XP-LegacyAsm.asm"
+        COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
+            /DPICOCLICKER_XP "/DPICO_DIALOG_TEMPLATE=\"${xp_dialog_template}\""
+            "/Fo${xp_import_object}" "/Fa${experimental_dir}/PicoClicker-XP-LegacyAsm.asm"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S"
+        DEPENDS src/compact_imports.S src/compact_loop.inc src/compact_run_x86.inc
+            src/compact_dialog_x86.inc src/compact_cookie.h src/resource.h "${xp_dialog_template}"
+            src/compact_iat.inc src/compact_guard_slots.inc
+        VERBATIM
+    )
+    target_sources(PicoClickerXPLegacyImage PRIVATE "${xp_import_object}")
+    target_link_options(PicoClickerXPLegacyImage PRIVATE /INCLUDE:PicoImportDescriptors)
+    set(xp_legacy_exe "${experimental_dir}/PicoClicker-XP-Legacy.exe")
+    add_custom_command(
+        OUTPUT "${xp_legacy_exe}"
+        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compact-experimental-pe.ps1"
+            -Executable "$<TARGET_FILE:PicoClickerXPLegacyImage>" -OutputFile "${xp_legacy_exe}"
+            -AllowWritableConstants
+        DEPENDS PicoClickerXPLegacyImage scripts/compact-experimental-pe.ps1 scripts/compact-pe.ps1
+        COMMENT "Packing the XP Legacy compact PE"
+        VERBATIM
+    )
+    add_custom_target(PicoClickerXPLegacy DEPENDS "${xp_legacy_exe}")
 endif()
 
 if(guard_memcpy_source)

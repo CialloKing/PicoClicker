@@ -11,18 +11,28 @@
 .set .Linput_size, 28
 .set .Lselected_button, 68
 .set .Lclosing, 69
+.set .Lhotkey_down, 70
 
 // The dialog manager calls this address, which the assembly builds from its RVA.
 .section .gfids$y,"dr"
 .symidx "_DialogProc@16"
 
 .text
+#ifdef PICOCLICKER_XP
+.globl "_PicoClickerRun@0"
+.def "_PicoClickerRun@0"
+#else
 .globl "_PicoClickerEntry@0"
 .def "_PicoClickerEntry@0"
+#endif
     .scl 2
     .type 32
 .endef
+#ifdef PICOCLICKER_XP
+"_PicoClickerRun@0":
+#else
 "_PicoClickerEntry@0":
+#endif
     // The entry and message loop share their module and IAT bases through ExitProcess.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
@@ -32,16 +42,23 @@
     cmp eax, INITIAL_COOKIE
     jne .Linitialize
 .Lbad_cookie:
+#ifdef PICOCLICKER_XP
+    push 13                        // ERROR_INVALID_DATA, supported by Windows XP.
+    call_import ExitProcess
+#else
     push 6                         // FAST_FAIL_GS_COOKIE_INIT
     pop ecx
     int 0x29
+#endif
 .Linitialize:
     sub esp, 40
     // Timer generation and drain counter, then MSG and the /GS cookie.
     xor eax, esp
     mov dword ptr [esp + 36], eax
+#ifndef PICOCLICKER_XP
     push -4                        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     call_import SetProcessDpiAwarenessContext
+#endif
 #ifdef PICOCLICKER_WIDE_DIALOG
     xor ecx, ecx
     mov edx, IDD_MAIN

@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Executable,
     [switch] $AllowResourceGrowth,
-    [switch] $UseCodePadding
+    [switch] $UseCodePadding,
+    [switch] $AllowWritableConstants
 )
 
 $ErrorActionPreference = 'Stop'
@@ -141,7 +142,8 @@ $removed = $sections[$keptCount]
 $resourceDirectory = $directories + 2 * 8
 $relocDirectory = $directories + 5 * 8
 $initialized = Read-U32 ($optional + 8)
-if ($constants.Flags -ne 0x40000040 -or ($hasResources -and $resources.Flags -ne 0x40000040) -or
+$expectedConstantsFlags = if ($AllowWritableConstants) { [uint32]3221225536 } else { 0x40000040 }
+if ($constants.Flags -ne $expectedConstantsFlags -or ($hasResources -and $resources.Flags -ne 0x40000040) -or
     (!$hasResources -and ((Read-U32 $resourceDirectory) -bor (Read-U32 ($resourceDirectory + 4)))) -or
     $relocations.Flags -ne 0x42000040 -or $relocations.RawSize -ne 512 -or
     $initialized -lt $rawEnd - $removed.RawOffset -or

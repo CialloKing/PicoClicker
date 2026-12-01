@@ -13,6 +13,10 @@
     mov eax, dword ptr [esp + 8]
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
+#ifdef PICOCLICKER_XP
+    cmp eax, 0x113                 // XP uses a timer to detect F1 release.
+    je .Lhotkey_timer
+#endif
     cmp eax, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
     cmp eax, 2                     // WM_DESTROY
@@ -54,6 +58,11 @@
     jne .Lignored
     cmp dword ptr [esp + 16], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
+#ifdef PICOCLICKER_XP
+    cmp byte ptr [edx + .Lhotkey_down], 0
+    jne .Lhandled
+    mov byte ptr [edx + .Lhotkey_down], 1
+#endif
 .Ltoggle_message:
     mov al, 1
 .Ldialog_enter:
@@ -73,8 +82,21 @@
     push IDC_LEFT
     push esi
     call_import UI_API(SendDlgItemMessage)
+#ifdef PICOCLICKER_XP
+    push 0
+    push 20
+    push 1
+    push esi
+    call_import SetTimer
+    test eax, eax
+    jz .Ltimer_busy
+#endif
     push 0x70                      // VK_F1
+#ifdef PICOCLICKER_XP
+    push 0                         // XP does not support MOD_NOREPEAT.
+#else
     push 0x4000                    // MOD_NOREPEAT
+#endif
     push ID_HOTKEY
     push esi
     call_import RegisterHotKey
@@ -82,6 +104,11 @@
     test eax, eax
     jz .Lsave_idle
     load_status_text f1
+#ifdef PICOCLICKER_XP
+    jmp .Lsave_idle
+.Ltimer_busy:
+    load_status_text busy
+#endif
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
     call .Lstatus
@@ -91,6 +118,24 @@
 .Ldialog_leave:
     popad
     jmp .Lhandled
+#ifdef PICOCLICKER_XP
+.Lhotkey_timer:
+    cmp dword ptr [esp + 12], 1
+    jne .Lignored
+    cmp byte ptr [edx + .Lhotkey_down], 0
+    je .Lhandled
+    pushad
+    mov ebx, offset .Lkernel_iat
+    push 0x70                      // VK_F1
+    call_import GetAsyncKeyState
+    test ax, 0x8000
+    jnz .Lhotkey_timer_done
+    mov edx, offset _picoRunData
+    mov byte ptr [edx + .Lhotkey_down], 0
+.Lhotkey_timer_done:
+    popad
+    jmp .Lhandled
+#endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
 .Lstop:
     test byte ptr [edi + .Lgeneration], 1
@@ -222,11 +267,18 @@
     mov eax, dword ptr [edi + .Ltimer]
     test eax, eax
     jne .Lstart_timer
+#ifdef PICOCLICKER_XP
+    push eax                       // CreateWaitableTimerW(NULL, FALSE, NULL).
+    push eax
+    push eax
+    call_import CreateWaitableTimerW
+#else
     push 0x100002                  // SYNCHRONIZE | TIMER_MODIFY_STATE
     push 2                         // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
     push eax                       // Reuse the zero handle for both optional arguments.
     push eax
     call_import UI_API(CreateWaitableTimerEx)
+#endif
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax
     jnz .Lstart_timer

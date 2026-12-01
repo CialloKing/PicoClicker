@@ -23,7 +23,17 @@
 
 .Lkernel_iat:
     import CancelWaitableTimer, 4
+#ifdef PICOCLICKER_XP
+    import GetCurrentProcessId, 0
+    import GetCurrentThreadId, 0
+    import GetSystemTimeAsFileTime, 4
+    import QueryPerformanceCounter, 4
+#endif
+#ifdef PICOCLICKER_XP
+    import CreateWaitableTimerW, 12
+#else
     import CreateWaitableTimerExA, 16
+#endif
     import ExitProcess, 4
     import SetWaitableTimer, 24
     end_iat
@@ -37,7 +47,12 @@
     import PeekMessageA, 20
     import SendDlgItemMessageA, 20
     import SendInput, 12
+#ifndef PICOCLICKER_XP
     import SetProcessDpiAwarenessContext, 4
+#else
+    import GetAsyncKeyState, 4
+    import SetTimer, 16
+#endif
     // PE32 can spread this tail across its .text padding and PE header.
     import RegisterHotKey, 16
     import TranslateMessage, 4

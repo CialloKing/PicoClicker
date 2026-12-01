@@ -58,7 +58,7 @@
     {
       "name": "release-xp-x86",
       "configurePreset": "release-xp-x86",
-      "targets": ["PicoClickerLegacy", "PicoClickerLegacyExperimental"]
+      "targets": ["PicoClickerLegacy", "PicoClickerXPLegacy"]
     }
   ]
 }

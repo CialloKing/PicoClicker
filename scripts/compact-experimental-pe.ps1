@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Executable,
     [Parameter(Mandatory = $true)]
-    [string] $OutputFile
+    [string] $OutputFile,
+    [switch] $AllowWritableConstants
 )
 
 $ErrorActionPreference = 'Stop'
@@ -212,7 +213,8 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
 $temporary = "$destination.$([Guid]::NewGuid().ToString('N')).tmp"
 try {
     [IO.File]::Copy($source, $temporary)
-    & (Join-Path $PSScriptRoot 'compact-pe.ps1') -Executable $temporary -AllowResourceGrowth | Out-Null
+    & (Join-Path $PSScriptRoot 'compact-pe.ps1') -Executable $temporary -AllowResourceGrowth `
+        -AllowWritableConstants:$AllowWritableConstants | Out-Null
     [byte[]] $image = [IO.File]::ReadAllBytes($temporary)
     $pe = 64
     $optional = $pe + 24

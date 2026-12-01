@@ -181,7 +181,7 @@ if(PICOCLICKER_LEGACY)
     target_link_options(PicoClickerXPLegacyImage PRIVATE
         /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
         /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
-        /GUARD:CF,NOLONGJMP /SAFESEH /SUBSYSTEM:WINDOWS,5.01 /MAP
+        /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01 /MAP
         /SECTION:.rdata,RW
     )
     target_link_libraries(PicoClickerXPLegacyImage PRIVATE libcmt libvcruntime)

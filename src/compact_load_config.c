@@ -8,10 +8,12 @@ extern BYTE __safe_se_handler_count;
 #else
 extern volatile PVOID __guard_dispatch_icall_fptr;
 #endif
+#ifndef PICOCLICKER_XP_COMPACT
 extern volatile PVOID __guard_check_icall_fptr;
 extern PVOID __guard_fids_table[];
 extern ULONG __guard_fids_count;
 extern ULONG __guard_flags;
+#endif
 #ifndef PICOCLICKER_MIN_LOAD_CONFIG
 extern PVOID __guard_iat_table[];
 extern ULONG __guard_iat_count;
@@ -27,6 +29,7 @@ typedef struct
     UINT_PTR securityCookie;
     UINT_PTR handlerTable;
     UINT_PTR handlerCount;
+#ifndef PICOCLICKER_XP_COMPACT
     UINT_PTR checkFunction;
     UINT_PTR dispatchFunction;
     UINT_PTR functionTable;
@@ -34,6 +37,7 @@ typedef struct
     // Clang needs a pointer-sized initializer for LLD's absolute 32-bit flags.
     // On x64 the high DWORD is zero and covers the start of the unused CodeIntegrity field.
     UINT_PTR guardFlags;
+#endif
 #ifndef PICOCLICKER_MIN_LOAD_CONFIG
     BYTE codeIntegrityTail[sizeof(IMAGE_LOAD_CONFIG_CODE_INTEGRITY) + sizeof(DWORD) - sizeof(UINT_PTR)];
     UINT_PTR addressTakenIatTable;
@@ -43,11 +47,18 @@ typedef struct
 #endif
 } LoadConfig;
 
+#ifndef PICOCLICKER_XP_COMPACT
 _Static_assert(offsetof(LoadConfig, guardFlags) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, GuardFlags),
     "PE guard flags layout");
+#endif
 #ifdef PICOCLICKER_MIN_LOAD_CONFIG
+#ifdef PICOCLICKER_XP_COMPACT
+_Static_assert(sizeof(LoadConfig) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, SEHandlerCount) + sizeof(UINT_PTR),
+    "PE XP SafeSEH load configuration");
+#else
 _Static_assert(sizeof(LoadConfig) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, GuardFlags) + sizeof(UINT_PTR),
     "PE experimental load configuration prefix");
+#endif
 #else
 _Static_assert(offsetof(LoadConfig, addressTakenIatTable) ==
     offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, GuardAddressTakenIatEntryTable), "PE address-taken IAT table layout");
@@ -66,10 +77,12 @@ const LoadConfig _load_config_used =
 #else
     .dispatchFunction = (UINT_PTR)&__guard_dispatch_icall_fptr,
 #endif
+#ifndef PICOCLICKER_XP_COMPACT
     .checkFunction = (UINT_PTR)&__guard_check_icall_fptr,
     .functionTable = (UINT_PTR)__guard_fids_table,
     .functionCount = (UINT_PTR)&__guard_fids_count,
     .guardFlags = (UINT_PTR)&__guard_flags,
+#endif
 #ifndef PICOCLICKER_MIN_LOAD_CONFIG
     .addressTakenIatTable = (UINT_PTR)__guard_iat_table,
     .addressTakenIatCount = (UINT_PTR)&__guard_iat_count,

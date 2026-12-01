@@ -45,7 +45,7 @@ cmake --build build/crt-cookie-x64 --target PicoClicker
 
 ### Windows XP 版
 
-XP Lite 和 XP Legacy 面向 Windows XP SP3 x86，使用 XP 支持的等待计时器和 CRT 栈 Cookie 初始化，并通过软件轮询抑制 F1 长按重复触发。XP Lite 保留常规 PE 布局。XP Legacy 使用汇编入口、紧凑导入表和实验性 PE 打包，采用英文界面并省去独立对话框与应用清单资源，以减小文件体积。使用 x86 交叉编译环境构建：
+XP Lite 和 XP Legacy 面向 Windows XP SP3 x86，使用 XP 支持的系统 API、CRT 栈 Cookie 初始化，并通过软件轮询抑制 F1 长按重复触发。XP Lite 使用等待计时器并保留常规 PE 布局。XP Legacy 使用普通 `WM_TIMER` 调度连点，通过系统托管的模态对话框处理消息，采用汇编入口、紧凑导入表和实验性 PE 打包，并省去应用清单资源。其定时精度和最小间隔受系统定时器分辨率及消息队列调度影响。使用 x86 交叉编译环境构建：
 
 ```bat
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64_x86
@@ -68,7 +68,7 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 
 连点时可以编辑间隔和切换鼠标按键，改动在下次启动连点时生效。主窗口省去了 Tab 切换焦点、方向键切换单选项、Enter 激活默认按钮和 Esc 关闭窗口的对话框快捷键。可直接键入数字，用鼠标选择按键，用 F1 或界面按钮启停，点击标题栏关闭按钮退出。[Microsoft 对话框键盘行为](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dlgbox-programming-considerations#dialog-box-keyboard-interface)
 
-两种架构都从 `clicker.rc` 生成对话框模板，启动时把紧凑编码还原为原始模板，再交由 `CreateDialogIndirectParamA` 创建窗口。实验版成品省去 PE 资源目录。[Microsoft 对话框 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createdialogindirectparama)
+现代 Experimental 的 x86 和 x64 构建都从 `clicker.rc` 生成对话框模板，启动时把紧凑编码还原为原始模板，再交由 `CreateDialogIndirectParamA` 创建窗口。成品省去 PE 资源目录。[Microsoft 对话框 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createdialogindirectparama)
 
 实验版由 Windows 加载器初始化栈保护 Cookie，用同一张表查找和接收导入地址。两种架构都用手写汇编处理窗口回调、等待和点击，x64 带有异常展开信息。打包会裁掉磁盘上最后一个节的填充，并可将部分导入名称和重定位表放入 PE 文件头或代码节的填充区。部分 Windows 版本或 PE 工具可能拒绝该布局。使用 LLVM 22.1.8 的 `llvm-readobj` 检查导入表和重定位时，可读取 `PicoClicker-Experimental-linked.exe`。[Microsoft PE 格式规范](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
 

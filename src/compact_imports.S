@@ -22,43 +22,53 @@
 #include "compact_iat.inc"
 
 .Lkernel_iat:
-    import CancelWaitableTimer, 4
 #ifdef PICOCLICKER_XP
+    import ExitProcess, 4
     import GetCurrentProcessId, 0
     import GetCurrentThreadId, 0
     import GetSystemTimeAsFileTime, 4
     import QueryPerformanceCounter, 4
 #endif
-#ifdef PICOCLICKER_XP
-    import CreateWaitableTimerW, 12
-#else
+#ifndef PICOCLICKER_XP
+    import CancelWaitableTimer, 4
     import CreateWaitableTimerExA, 16
-#endif
     import ExitProcess, 4
     import SetWaitableTimer, 24
+#endif
     end_iat
 
 .Luser_iat:
+#ifndef PICOCLICKER_XP
     import DispatchMessageA, 4
+#endif
     import GetAncestor, 8
     import GetCursorPos, 4
     import MessageBoxA, 16
-    import MsgWaitForMultipleObjectsEx, 20
-    import PeekMessageA, 20
     import SendDlgItemMessageA, 20
     import SendInput, 12
 #ifndef PICOCLICKER_XP
+    import MsgWaitForMultipleObjectsEx, 20
+    import PeekMessageA, 20
     import SetProcessDpiAwarenessContext, 4
 #else
     import GetAsyncKeyState, 4
+    import DialogBoxIndirectParamA, 20
+    import EndDialog, 8
+    import KillTimer, 8
     import SetTimer, 16
 #endif
     // PE32 can spread this tail across its .text padding and PE header.
     import RegisterHotKey, 16
+#ifndef PICOCLICKER_XP
     import TranslateMessage, 4
+#endif
     // Together with the DLL names, these trailing names fill the PE header space.
+#ifndef PICOCLICKER_XP
     import CreateDialogIndirectParamA, 20
     import WindowFromPoint, 8
+#else
+    import WindowFromPoint, 8
+#endif
     end_iat
 
 .section .idata$7,"dr"

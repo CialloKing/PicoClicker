@@ -15,7 +15,7 @@
     je .Lhotkey
 #ifdef PICOCLICKER_XP
     cmp eax, 0x113                 // XP uses a timer to detect F1 release.
-    je .Lhotkey_timer
+    je .Lclick_timer_dispatch
 #endif
     cmp eax, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
@@ -29,9 +29,15 @@
     xor eax, eax
     ret 16
 .Lclosing_dialog:
-    // The loop exits before another click. ExitProcess tears down the window,
-    // hotkey and timer together after the callback returns.
+#ifdef PICOCLICKER_XP
+    // End the modal dialog so its system-owned message loop can return.
+    push 0
+    push dword ptr [esp + 8]
+    call_import EndDialog
+#else
+    // The custom loop exits after this callback returns.
     mov byte ptr [edx + .Lclosing], 1
+#endif
     jmp .Lhandled
 .Lcommand:
     mov eax, dword ptr [esp + 12]
@@ -53,6 +59,14 @@
     push 1
     pop eax
     ret 16
+#ifdef PICOCLICKER_XP
+.Lclick_timer_dispatch:
+    cmp dword ptr [esp + 12], 2
+    je .Lclick_timer
+    cmp dword ptr [esp + 12], 1
+    je .Lhotkey_timer
+    jmp .Lignored
+#endif
 .Lhotkey:
     cmp dword ptr [esp + 12], ID_HOTKEY
     jne .Lignored
@@ -120,8 +134,6 @@
     jmp .Lhandled
 #ifdef PICOCLICKER_XP
 .Lhotkey_timer:
-    cmp dword ptr [esp + 12], 1
-    jne .Lignored
     cmp byte ptr [edx + .Lhotkey_down], 0
     je .Lhandled
     pushad
@@ -135,6 +147,47 @@
 .Lhotkey_timer_done:
     popad
     jmp .Lhandled
+.Lclick_timer:
+    pushad
+    mov esi, dword ptr [esp + 36]
+    mov ebx, offset .Lkernel_iat
+    mov edi, offset _picoRunData
+    sub esp, 8
+    mov eax, esp
+    push eax
+    call_import GetCursorPos
+    test eax, eax
+    jz .Lclick_timer_done
+    mov eax, dword ptr [esp]
+    mov ecx, dword ptr [esp + 4]
+    push ecx
+    push eax
+    call_import WindowFromPoint
+    push 2                         // GA_ROOT
+    push eax
+    call_import GetAncestor
+    cmp eax, esi
+    je .Lclick_timer_done
+    lea eax, [edi + .Lclick_pair]
+    push .Linput_size
+    push eax
+    push 2
+    call_import SendInput
+    shr eax, 1
+    jnz .Lclick_timer_done
+    jnc .Lclick_timer_failed
+    lea eax, [edi + .Lclick_pair + .Linput_size]
+    push .Linput_size
+    push eax
+    push 1
+    call_import SendInput
+.Lclick_timer_failed:
+    load_status_text click_error
+    call .Lstop
+.Lclick_timer_done:
+    add esp, 8
+    popad
+    jmp .Lhandled
 #endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
 .Lstop:
@@ -142,8 +195,14 @@
     jz .Lafter_cancel
     inc dword ptr [edi + .Lgeneration]
     push edx
+#ifdef PICOCLICKER_XP
+    push 2
+    push esi
+    call_import KillTimer
+#else
     push dword ptr [edi + .Ltimer]
     call_import CancelWaitableTimer
+#endif
     pop edx
 .Lafter_cancel:
     test edx, edx
@@ -264,15 +323,19 @@
     ja .Lbad_interval
     inc eax
     xchg eax, ebp
+#ifdef PICOCLICKER_XP
+    push 0
+    push ebp
+    push 2
+    push esi
+    call_import SetTimer
+    test eax, eax
+    jz .Ltimer_failed
+    jmp .Ltimer_started
+#else
     mov eax, dword ptr [edi + .Ltimer]
     test eax, eax
     jne .Lstart_timer
-#ifdef PICOCLICKER_XP
-    push eax                       // CreateWaitableTimerW(NULL, FALSE, NULL).
-    push eax
-    push eax
-    call_import CreateWaitableTimerW
-#else
     push 0x100002                  // SYNCHRONIZE | TIMER_MODIFY_STATE
     push 2                         // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
     push eax                       // Reuse the zero handle for both optional arguments.
@@ -298,6 +361,9 @@
     add esp, .Ledit_space + 4
     ret
 .Lstart_timer:
+#ifdef PICOCLICKER_XP
+    jmp .Ltimer_started
+#else
     imul eax, ebp, -10000          // A negative due time is relative.
     cdq
     push edx
@@ -314,6 +380,8 @@
     add esp, 8
     test eax, eax
     jz .Ltimer_failed
+#endif
+.Ltimer_started:
 
 #ifdef PICOCLICKER_WIDE_DIALOG
     push IDC_MIDDLE

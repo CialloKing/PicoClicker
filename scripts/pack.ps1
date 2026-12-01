@@ -210,7 +210,6 @@ try {
             if ($LASTEXITCODE -ne 0 -or $pe -notmatch 'Machine: IMAGE_FILE_MACHINE_I386\b' -or
                 $pe -notmatch 'MajorSubsystemVersion: 5\s+MinorSubsystemVersion: 1' -or
                 $pe -notmatch 'IMAGE_SUBSYSTEM_WINDOWS_GUI' -or
-                $pe -notmatch 'Symbol: CreateWaitableTimerW\b' -or
                 $pe -match 'Symbol: CreateWaitableTimerExW\b|Symbol: SetProcessDpiAwarenessContext\b' -or
                 $pe -notmatch 'BaseRelocationTableSize: 0x[1-9A-F]') {
                 throw "$($executable.Name) does not match the Windows XP x86 PE configuration."
@@ -218,7 +217,11 @@ try {
             $imports = @([regex]::Matches($pe, '(?im)^[ \t]+Name:[ \t]+([\w.-]+\.dll)[ \t\r]*$') |
                 ForEach-Object { $_.Groups[1].Value } | Sort-Object)
             if (($imports -join ',') -ine 'KERNEL32.dll,USER32.dll' -or
-                ($target.Compact -and ($pe -notmatch 'Symbol: CreateDialogIndirectParamA\b' -or
+                (!$target.Compact -and $pe -notmatch 'Symbol: CreateWaitableTimerW\b') -or
+                ($target.Compact -and ($pe -notmatch 'Symbol: SetTimer\b' -or
+                    $pe -match 'Symbol: CreateWaitableTimerW\b|Symbol: SetWaitableTimer\b|Symbol: CancelWaitableTimer\b|Symbol: MsgWaitForMultipleObjectsEx\b|Symbol: PeekMessageA\b' -or
+                    $pe -notmatch 'Symbol: DialogBoxIndirectParamA\b' -or
+                    $pe -notmatch 'Symbol: KillTimer\b' -or $pe -notmatch 'Symbol: EndDialog\b' -or
                     $pe -notmatch 'ResourceTableRVA: 0x0\b' -or $pe -notmatch 'ResourceTableSize: 0x0\b')) -or
                 (!$target.Compact -and $pe -notmatch 'Type: DIALOG \(ID 5\)') -or
                 ($target.Manifest -and $pe -notmatch 'Type: MANIFEST \(ID 24\)') -or
@@ -256,7 +259,7 @@ try {
         $notes += @('', '现代 PicoClicker-Experimental 构建采用实验性 PE 布局。需要兼容常规 PE 工具或其他 Windows 版本时，请选用普通版或 Lite。')
     }
     if ($IncludeLegacy) {
-        $notes += @('', 'XP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
+        $notes += @('', 'XP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 以普通 WM_TIMER 处理连点，实际间隔受系统定时器分辨率和消息队列调度影响。XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
     }
     if ($report) {
         $notes += @('', $report)

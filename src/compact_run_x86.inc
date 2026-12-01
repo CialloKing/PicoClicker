@@ -33,6 +33,46 @@
 #else
 "_PicoClickerEntry@0":
 #endif
+#ifdef PICOCLICKER_XP
+    // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
+    mov ebp, offset ___ImageBase
+    lea ebx, [ebp + .Lkernel_iat@IMGREL]
+    mov eax, dword ptr [ebx + .Lcookie_disp]
+    test eax, eax
+    jz .Lbad_cookie
+    cmp eax, INITIAL_COOKIE
+    jne .Linitialize
+.Lbad_cookie:
+    push 13                        // ERROR_INVALID_DATA, supported by Windows XP.
+    call_import ExitProcess
+.Linitialize:
+    lea edx, [ebp + .Ldialog_template@IMGREL]
+    lea esi, [ebp + .Ldialog_encoding@IMGREL]
+    mov edi, edx
+    decode_dialog
+    lea eax, [ebp + "_DialogProc@16"@IMGREL]
+    push 0
+    push eax
+    push 0
+    push edx
+    push ebp
+    call_import DialogBoxIndirectParamA
+    inc eax
+    jz .Ldialog_error              // DialogBoxIndirectParam returns -1 on failure.
+    xor eax, eax
+    push eax
+    call_import ExitProcess
+.Ldialog_error:
+    load_status_text ui_error
+    push 0x10                      // MB_ICONERROR
+    .byte 0x68
+    .long DIALOG_TITLE
+    push edx
+    push 0
+    call_import UI_API(MessageBox)
+    push 1
+    call_import ExitProcess
+#else
     // The entry and message loop share their module and IAT bases through ExitProcess.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
@@ -206,5 +246,6 @@
     load_status_text click_error
     call .Lstop
     jmp .Lagain
+#endif
 
 .att_syntax prefix

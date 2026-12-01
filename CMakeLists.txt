@@ -69,6 +69,7 @@ list(APPEND link_options
 )
 
 option(PICOCLICKER_STANDARD_LOADER_COOKIE "Use the loader cookie and compact imports in the full edition" OFF)
+option(PICOCLICKER_LEGACY "Build an x86 Windows XP-compatible Lite edition" OFF)
 set(lite_targets PicoClickerLite)
 set(loader_cookie_targets)
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_LINKER_TYPE STREQUAL "LLD" AND
@@ -123,6 +124,36 @@ foreach(clicker IN LISTS clicker_targets)
         set_property(TARGET ${clicker} APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
     endif()
 endforeach()
+
+if(PICOCLICKER_LEGACY)
+    if(NOT CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "X86")
+        message(FATAL_ERROR "The initial Windows XP Legacy edition supports x86 only.")
+    endif()
+
+    set(legacy_compile_options ${compile_options})
+    list(REMOVE_ITEM legacy_compile_options /guard:cf)
+    add_executable(PicoClickerLegacy WIN32 src/clicker.c src/clicker.rc)
+    set_target_properties(PicoClickerLegacy PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED YES
+        C_EXTENSIONS NO
+        MSVC_RUNTIME_LIBRARY MultiThreaded
+        OUTPUT_NAME PicoClicker-Legacy
+    )
+    target_compile_definitions(PicoClickerLegacy PRIVATE
+        WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
+        PICOCLICKER_LITE PICOCLICKER_LEGACY
+    )
+    target_compile_options(PicoClickerLegacy PRIVATE
+        "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
+    )
+    target_link_options(PicoClickerLegacy PRIVATE
+        /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
+        /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
+        /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
+    )
+    target_link_libraries(PicoClickerLegacy PRIVATE kernel32 user32 libcmt libvcruntime)
+endif()
 
 if(guard_memcpy_source)
     target_sources(PicoClicker PRIVATE ${guard_memcpy_source})

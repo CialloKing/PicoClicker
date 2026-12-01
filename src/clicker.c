@@ -60,6 +60,9 @@ static UINT runState;
 #ifdef PICOCLICKER_LITE
 static LPCTSTR idleStatus;
 static BOOL closing;
+#ifdef PICOCLICKER_LEGACY
+static BOOL hotkeyDown;
+#endif
 #else
 typedef union
 {
@@ -559,8 +562,12 @@ static void Toggle(HWND dialog)
 
     if (!timer)
     {
+#ifdef PICOCLICKER_LEGACY
+        timer = CreateWaitableTimer(NULL, FALSE, NULL);
+#else
         timer = CreateWaitableTimerEx(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
             TIMER_MODIFY_STATE | SYNCHRONIZE);
+#endif
     }
 
     // Negative due times are relative. At 60,000 ms the conversion still fits in LONG.
@@ -606,8 +613,28 @@ static INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wParam, LPA
             SendDlgItemMessage(dialog, IDC_LEFT, BM_SETCHECK, BST_CHECKED, 0);
 #ifdef PICOCLICKER_LITE
             // Manual start and stop are still available when another app owns F1.
+#ifdef PICOCLICKER_LEGACY
+            if (RegisterHotKey(dialog, ID_HOTKEY, 0, VK_F1))
+            {
+                // XP has no MOD_NOREPEAT, so poll for release and suppress queued repeats.
+                if (SetTimer(dialog, ID_HOTKEY_RELEASE_TIMER, 20, NULL))
+                {
+                    idleStatus = PICO_TEXT("F1 启停", "F1");
+                }
+                else
+                {
+                    UnregisterHotKey(dialog, ID_HOTKEY);
+                    idleStatus = PICO_TEXT("F1 不可用", "F1 Busy");
+                }
+            }
+            else
+            {
+                idleStatus = PICO_TEXT("F1 不可用", "F1 Busy");
+            }
+#else
             idleStatus = RegisterHotKey(dialog, ID_HOTKEY, MOD_NOREPEAT, VK_F1)
                 ? PICO_TEXT("F1 启停", "F1") : PICO_TEXT("F1 不可用", "F1 Busy");
+#endif
             SetControlText(dialog, IDC_STATUS, idleStatus);
 #else
             RestoreHotkey(dialog);
@@ -636,9 +663,26 @@ static INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wParam, LPA
 #ifdef PICOCLICKER_LITE
             if (wParam == ID_HOTKEY && lParam == MAKELPARAM(0, VK_F1))
             {
+#ifdef PICOCLICKER_LEGACY
+                if (hotkeyDown)
+                {
+                    return TRUE;
+                }
+                hotkeyDown = TRUE;
+#endif
                 goto toggle;
             }
             break;
+#ifdef PICOCLICKER_LEGACY
+        case WM_TIMER:
+            if (wParam == ID_HOTKEY_RELEASE_TIMER && hotkeyDown &&
+                !(GetAsyncKeyState(VK_F1) & 0x8000))
+            {
+                hotkeyDown = FALSE;
+                return TRUE;
+            }
+            break;
+#endif
 #else
             if (hotkeyId && wParam == (WPARAM)hotkeyId &&
                 lParam == MAKELPARAM(hotkey.modifiers, hotkey.key))
@@ -825,12 +869,18 @@ __declspec(safebuffers) void WINAPI PicoClickerEntry(void)
 #ifdef INITIAL_COOKIE
     if (!__security_cookie || __security_cookie == INITIAL_COOKIE)
     {
+#ifdef PICOCLICKER_LEGACY
+        ExitProcess(ERROR_INVALID_DATA);
+#else
         __fastfail(FAST_FAIL_GS_COOKIE_INIT);
+#endif
     }
 #endif
 #endif
-    // Set awareness before creating the dialog so the embedded manifest only needs UAC.
+    // XP does not export the modern process-DPI-awareness entry point.
+#ifndef PICOCLICKER_LEGACY
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#endif
     ExitProcess((UINT)Run((HINSTANCE)&__ImageBase));
 }
 #endif

@@ -24,5 +24,6 @@
 #define ID_HOTKEY 1
 #define ID_HOTKEY_ALTERNATE 2
 #define ID_CAPTURE_TIMER 3
+#define ID_HOTKEY_RELEASE_TIMER 4
 
 #endif

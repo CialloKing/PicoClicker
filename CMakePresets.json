@@ -36,6 +36,14 @@
         "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
         "CMAKE_LINKER_TYPE": "LLD"
       }
+    },
+    {
+      "name": "release-xp-x86",
+      "displayName": "Legacy x86 (Windows XP, clang-cl + LLD)",
+      "inherits": "release-x86",
+      "cacheVariables": {
+        "PICOCLICKER_LEGACY": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -46,6 +54,11 @@
     {
       "name": "release-x64",
       "configurePreset": "release-x64"
+    },
+    {
+      "name": "release-xp-x86",
+      "configurePreset": "release-xp-x86",
+      "targets": ["PicoClickerLegacy"]
     }
   ]
 }

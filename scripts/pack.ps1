@@ -178,11 +178,6 @@ try {
         $notes += "| $edition | $($build.Name) | $name | $($build.File.Length) | $($build.Toolchain) |"
         "$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())  $name"
     }
-    $notes += @('', '普通版、Lite 和现代 Experimental 均直接导入 Kernel32.dll 和 User32.dll，并保留 ASLR、DEP、CFG 和栈保护。')
-    if ($IncludeExperimental) {
-        $notes += @('', 'Experimental 启动时不主动请求提升权限。需要向高权限窗口发送点击时，可以手动以管理员身份运行。')
-        $notes += @('', '现代 PicoClicker-Experimental 构建采用实验性 PE 布局。需要兼容常规 PE 工具或其他 Windows 版本时，请选用普通版或 Lite。')
-    }
     if ($IncludeLegacy) {
         $legacyFolder = Join-Path $root 'build/release-xp-x86'
         $legacyMetadata = @(Get-Content -LiteralPath (Join-Path $legacyFolder 'release-info.txt'))
@@ -232,6 +227,13 @@ try {
         if ($legacySizes['PicoClicker-Legacy-Experimental'] -ge $legacySizes['PicoClicker-Legacy']) {
             throw 'The XP Experimental build must be smaller than the XP Lite build.'
         }
+    }
+    $notes += @('', '普通版、Lite 和现代 Experimental 均直接导入 Kernel32.dll 和 User32.dll，并保留 ASLR、DEP、CFG 和栈保护。')
+    if ($IncludeExperimental) {
+        $notes += @('', 'Experimental 启动时不主动请求提升权限。需要向高权限窗口发送点击时，可以手动以管理员身份运行。')
+        $notes += @('', '现代 PicoClicker-Experimental 构建采用实验性 PE 布局。需要兼容常规 PE 工具或其他 Windows 版本时，请选用普通版或 Lite。')
+    }
+    if ($IncludeLegacy) {
         $notes += @('', 'XP 两个版本采用常规 PE 布局、Windows 5.01 子系统和 XP 可用的系统 API。XP Experimental 使用英文界面且不含应用清单资源。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
     }
     if ($report) {

@@ -91,7 +91,7 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 
 两个 x64 版本在使用 clang-cl 和 LLD 时都采用紧凑 PE 加载配置。打包脚本会分别检查两个版本的保护标志和链接映射。各项优化的实测收益见[反汇编体积分析](docs/size-analysis-v0.4.5.md)。
 
-脚本核对成品的架构、体积、导入表、资源和 PE 保护配置，然后在 `dist/v<版本>` 写入四份 EXE、SHA-256 校验值和发布说明。比对体积时以 `dist` 中的成品为准。
+脚本核对成品的架构、体积、导入表、资源和 PE 配置，然后在 `dist/v<版本>` 写入 EXE、SHA-256 校验值和发布说明。使用 `-IncludeExperimental -IncludeLegacy` 时，目录中包含八份现代与 XP x86 构建。比对体积时以 `dist` 中的成品为准。
 
 构建两种架构的现代 Experimental 版及 XP x86 两个 Legacy 版后，使用 `-IncludeExperimental -IncludeLegacy` 将八个版本一并纳入发布说明和校验清单。
 

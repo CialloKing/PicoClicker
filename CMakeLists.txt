@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.29)
-project(PicoClicker VERSION 0.4.21 LANGUAGES C RC)
+project(PicoClicker VERSION 0.4.22 LANGUAGES C RC)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "PicoClicker requires the Windows SDK and an MSVC-compatible compiler.")
@@ -158,6 +158,15 @@ if(PICOCLICKER_LEGACY)
             /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
             /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
         )
+        if(legacy_target STREQUAL "PicoClickerLegacyExperimental")
+            # The short DOS stub leaves more room for the PE headers and the merged
+            # read-only data avoids spending a file-alignment block on another section.
+            if(dos_stub)
+                target_link_options(${legacy_target} PRIVATE "/STUB:${dos_stub}")
+                set_property(TARGET ${legacy_target} APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
+            endif()
+            target_link_options(${legacy_target} PRIVATE /MERGE:.rdata=.text)
+        endif()
         target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
     endforeach()
 endif()

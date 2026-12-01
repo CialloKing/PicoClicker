@@ -1,6 +1,10 @@
 #include <stddef.h>
 #include <windows.h>
 
+#ifndef PICOCLICKER_XP_COMPACT
+extern UINT_PTR __security_cookie;
+#endif
+
 #ifdef _M_IX86
 extern PVOID __safe_se_handler_table[];
 extern BYTE __safe_se_handler_count;
@@ -70,6 +74,9 @@ const LoadConfig _load_config_used =
 {
     .size = sizeof(LoadConfig),
     // XP Legacy has no stack-cookie instrumentation or cookie storage.
+#ifndef PICOCLICKER_XP_COMPACT
+    .securityCookie = (UINT_PTR)&__security_cookie,
+#endif
 #ifdef _M_IX86
     .handlerTable = (UINT_PTR)__safe_se_handler_table,
     .handlerCount = (UINT_PTR)&__safe_se_handler_count,

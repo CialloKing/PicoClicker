@@ -31,6 +31,7 @@
 .Lclosing_dialog:
 #ifdef PICOCLICKER_XP
     // End the modal dialog so its system-owned message loop can return.
+    mov ebx, offset .Lkernel_iat
     push 0
     push dword ptr [esp + 8]
     call_import EndDialog
@@ -153,6 +154,9 @@
     mov ebx, offset .Lkernel_iat
     mov edi, offset _picoRunData
     sub esp, 8
+    // KillTimer cannot remove a WM_TIMER already queued before Stop was clicked.
+    test byte ptr [edi + .Lgeneration], 1
+    jz .Lclick_timer_done
     mov eax, esp
     push eax
     call_import GetCursorPos
@@ -292,6 +296,19 @@
     jmp .Lstop
 .Lread_interval:
     // Each start captures the interval and button; edits only affect the next start.
+#ifdef PICOCLICKER_XP
+    xor eax, eax
+    push eax                       // Unsigned decimal input.
+    push eax                       // A zero result is rejected by the range check.
+    push IDC_INTERVAL
+    push esi
+    call_import GetDlgItemInt
+    dec eax                        // Reject zero and values above 60000 together.
+    cmp eax, 59999
+    ja .Lbad_interval
+    inc eax
+    xchg eax, ebp
+#else
     sub esp, .Ledit_space + 4
     // Keep the edit text on the protected frame and the parsed period in EBP.
     mov eax, dword ptr [ebx + .Lcookie_disp]
@@ -323,6 +340,7 @@
     ja .Lbad_interval
     inc eax
     xchg eax, ebp
+#endif
 #ifdef PICOCLICKER_XP
     push 0
     push ebp
@@ -342,9 +360,11 @@
     push eax
     call_import UI_API(CreateWaitableTimerEx)
 #endif
+#ifndef PICOCLICKER_XP
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax
     jnz .Lstart_timer
+#endif
 
     // Keep parse and timer failures beside the shared status and cookie check.
 .Ltimer_failed:
@@ -355,15 +375,17 @@
 .Ltoggle_status:
     call .Lstatus
 .Ltoggle_return:
+#ifndef PICOCLICKER_XP
     mov ecx, dword ptr [esp + .Ledit_space]
     xor ecx, esp
     call .Lcheck_cookie
     add esp, .Ledit_space + 4
+#else
+    ret
+#endif
+#ifndef PICOCLICKER_XP
     ret
 .Lstart_timer:
-#ifdef PICOCLICKER_XP
-    jmp .Ltimer_started
-#else
     imul eax, ebp, -10000          // A negative due time is relative.
     cdq
     push edx

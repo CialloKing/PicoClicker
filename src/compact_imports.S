@@ -44,6 +44,7 @@
     import GetAncestor, 8
     import GetCursorPos, 4
     import MessageBoxA, 16
+    import GetDlgItemInt, 16
     import SendDlgItemMessageA, 20
     import SendInput, 12
 #ifndef PICOCLICKER_XP

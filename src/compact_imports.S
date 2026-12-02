@@ -183,13 +183,17 @@ HINT_SECTION
 
 // The encoder sizes the DWORD-aligned buffer and stream from the same RC template.
 .macro decode_dialog
-    .if .Ldialog_words <= 255
+    .if .Lencoded_words <= 255
         xor ecx, ecx
-        mov cl, .Ldialog_words
+        mov cl, .Lencoded_words
     .else
-        mov ecx, .Ldialog_words
+        mov ecx, .Lencoded_words
     .endif
     cld
+#ifdef PICOCLICKER_XP
+    movsd                          // The stream starts with the dialog style DWORD.
+    scasd                          // The fresh buffer already has a zero extended style.
+#endif
 .Ldecode_dialog\@:
     xor eax, eax
     lodsb

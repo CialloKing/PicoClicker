@@ -49,15 +49,30 @@ foreach ($literal in $labels.Values) {
 # 253 encodes two zero words, 254 introduces a literal word, and 255 encodes 0xffff.
 $firstEscape = if ($PackControlStyles) { 249 } else { 253 }
 $encoded = [Collections.Generic.List[byte]]::new()
-for ($offset = $start; $offset -lt $end; $offset += 2) {
+$wordsStart = $start
+$wordsEnd = $end
+if ($PackControlStyles) {
+    # XP copies the leading style DWORD and leaves the extended style and
+    # trailing zero words untouched in the zero-initialized output buffer.
+    if ([BitConverter]::ToUInt32($bytes, $start + 4) -ne 0) {
+        throw 'The compact XP dialog requires a zero extended style.'
+    }
+    $encoded.AddRange([byte[]]$bytes[$start..($start + 3)])
+    $wordsStart += 8
+    while ($wordsEnd -gt $wordsStart -and !$terminators.Contains($wordsEnd - 2) -and
+        [BitConverter]::ToUInt16($bytes, $wordsEnd - 2) -eq 0) {
+        $wordsEnd -= 2
+    }
+}
+for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
     $word = [BitConverter]::ToUInt16($bytes, $offset)
     if ($PackControlStyles -and $word -in 0x5000, 0x5081, 0x5002, 0x5003 -and
-        $offset + 4 -lt $end -and [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
+        $offset + 4 -lt $wordsEnd -and [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset + 2) -and !$terminators.Contains($offset + 4)) {
         # Use the otherwise idle style slot for the Tab-stop interval edit.
         $encoded.Add(249 + ($word -band 3))
         $offset += 4
-    } elseif ($word -eq 0 -and $offset + 2 -lt $end -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
+    } elseif ($word -eq 0 -and $offset + 2 -lt $wordsEnd -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset) -and !$terminators.Contains($offset + 2)) {
         $encoded.Add(253)
         $offset += 2
@@ -74,6 +89,7 @@ for ($offset = $start; $offset -lt $end; $offset += 2) {
 
 $assembly = [Collections.Generic.List[string]]::new()
 $assembly.Add(".set .Ldialog_words, $($size / 2)")
+$assembly.Add(".set .Lencoded_words, $(($wordsEnd - $wordsStart) / 2)")
 # Use real labels so the assembler can resolve differences within the stream.
 # Emit a copy if the encoded template has no exact NUL-terminated ANSI match.
 $encoding = [Text.Encoding]::GetEncoding(28591).GetString($encoded.ToArray())

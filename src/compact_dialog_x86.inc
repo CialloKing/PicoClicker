@@ -72,8 +72,11 @@
     and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
     jmp .Ldialog_leave
 .Lhotkey:
-    cmp edx, ID_HOTKEY
-    jne .Lignored
+    .if ID_HOTKEY != 1
+        .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
+    .endif
+    dec edx
+    jnz .Lignored
     cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
     bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id

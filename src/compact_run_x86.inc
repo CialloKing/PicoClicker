@@ -28,7 +28,6 @@
 "_PicoClickerEntry@0":
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
-    mov ebp, offset ___ImageBase
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
     mov ebx, offset .Lkernel_iat
     mov edx, offset .Ldialog_template
@@ -40,22 +39,22 @@
     .long "_DialogProc@16"
     push ecx
     push edx
-    push ebp
+    push ecx                       // All controls use built-in classes and inline text.
     call_import DialogBoxIndirectParamA
     inc eax
-    jz .Ldialog_error              // DialogBoxIndirectParam returns -1 on failure.
-    dec eax
-    push eax
-    call_import ExitProcess
-.Ldialog_error:
+    jnz .Ldialog_exit              // DialogBoxIndirectParam returns -1 on failure.
     load_status_text ui_error
     push 0x10                      // MB_ICONERROR
     .byte 0x68
     .long DIALOG_TITLE
     push edx
-    push 0
+    push eax                       // EAX is zero after incrementing the failure result.
     call_import UI_API(MessageBox)
-    push 1
+    push 2
+    pop eax
+.Ldialog_exit:
+    dec eax
+    push eax
     call_import ExitProcess
 #else
     // The entry and message loop share their module and IAT bases through ExitProcess.

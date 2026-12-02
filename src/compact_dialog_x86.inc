@@ -23,13 +23,19 @@
     mov eax, dword ptr [esp + 8]
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
+#ifdef PICOCLICKER_XP
+    sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
+#else
     cmp eax, 0x10                  // WM_CLOSE
+#endif
     je .Lclosing_dialog
-#ifndef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP
+    sub eax, 0x100                 // WM_INITDIALOG - WM_CLOSE
+#else
     cmp eax, 2                     // WM_DESTROY
     je .Lclosing_dialog
-#endif
     sub eax, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
+#endif
     jz .Ldialog_enter
     dec eax
     jz .Lcommand
@@ -39,11 +45,15 @@
 #endif
 .Lignored:
     xor eax, eax
+#ifdef PICOCLICKER_XP
+    jmp .Ldialog_return
+#else
     ret 16
+#endif
 .Lclosing_dialog:
 #ifdef PICOCLICKER_XP
     // EndDialog starts teardown. Call through the IAT without changing saved registers.
-    push 0
+    push eax
     push dword ptr [esp + 8]
     call dword ptr ["__imp__EndDialog@8"]
 #else
@@ -70,6 +80,7 @@
 .Lhandled:
     push 1
     pop eax
+.Ldialog_return:
     ret 16
 #ifdef PICOCLICKER_XP
 .Lclick_timer_dispatch:
@@ -88,9 +99,9 @@
     cmp dword ptr [esp + 16], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
 #ifdef PICOCLICKER_XP
-    test byte ptr [edx + .Lxp_flags], .Lhotkey_held
-    jne .Lhandled
-    or byte ptr [edx + .Lxp_flags], .Lhotkey_held
+    // BTS latches F1 and reports the previous state in the carry flag.
+    bts dword ptr [edx + .Lxp_flags], .Lrelease_timer_id
+    jc .Lhandled
 #endif
 .Ltoggle_message:
     mov al, 1

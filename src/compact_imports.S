@@ -44,13 +44,15 @@
     import GetDlgItemInt, 16
 #endif
     import SendDlgItemMessageA, 20
-    import SendInput, 12
 #ifndef PICOCLICKER_XP
+    import SendInput, 12
     import MsgWaitForMultipleObjectsEx, 20
     import PeekMessageA, 20
     import SetProcessDpiAwarenessContext, 4
 #else
     import GetAsyncKeyState, 4
+    // The packer can place this short name just before the batch in the PE header.
+    import SendInput, 12
     import DialogBoxIndirectParamA, 20
     import EndDialog, 8
     import KillTimer, 8

@@ -4,7 +4,6 @@
 // The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
 .set .Lrelease_timer_id, 3
-.set .Lclose_selector, .Lrelease_timer_id + 1
 .set .Lclick_running, 1 << .Lclick_timer_id
 .set .Lhotkey_held, 1 << .Lrelease_timer_id
 #endif
@@ -19,48 +18,91 @@
     .type 32
 .endef
 "_DialogProc@16":
+#ifdef PICOCLICKER_XP
+    // The frame shares the window, state and IAT across all handled messages.
+    pushad
+    mov ebp, esp
+    mov esi, dword ptr [ebp + 36]
+    mov eax, dword ptr [ebp + 40]
+    mov edx, dword ptr [ebp + 44]   // Keep wParam for the three message paths that use it.
+    mov edi, offset _picoRunData
+    mov ebx, offset .Lxp_iat_base
+    cmp eax, 0x312                 // WM_HOTKEY
+    je .Lhotkey
+    sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
+    je .Lclosing_dialog
+    sub eax, 0x100                 // WM_INITDIALOG - WM_CLOSE
+    jz .Ldialog_initialize
+    dec eax
+    jz .Lcommand
+    dec eax                        // WM_TIMER is two past WM_COMMAND.
+    dec eax
+    jz .Lclick_timer_dispatch
+.Lignored:
+    popad
+    xor eax, eax
+    ret 16
+.Lclosing_dialog:
+    push eax
+    push esi
+    call_import EndDialog
+    jmp .Ldialog_leave
+.Lcommand:
+    xchg eax, edx
+    sub eax, IDC_LEFT
+    cmp eax, IDC_TOGGLE - IDC_LEFT  // BN_CLICKED is zero.
+    je .Ltoggle_message
+    ja .Lignored
+    // The active click pair continues to use the selection captured at start.
+    mov dword ptr [edi + .Lxp_button], eax
+    jmp .Ldialog_leave
+.Lclick_timer_dispatch:
+    xchg eax, edx
+    lea ecx, [eax - .Lclick_timer_id]
+    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
+    ja .Lignored
+    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
+    bt dword ptr [edi + .Lxp_flags], eax
+    jnc .Ldialog_leave
+    jecxz .Lclick_timer
+    push 0x70                      // VK_F1
+    call_import GetAsyncKeyState
+    test ah, ah                    // The sign bit of the returned SHORT means held.
+    js .Ldialog_leave
+    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
+    jmp .Ldialog_leave
+.Lhotkey:
+    cmp edx, ID_HOTKEY
+    jne .Lignored
+    cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
+    jne .Lignored
+    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
+    jc .Ldialog_leave
+.Ltoggle_message:
+    // Both input messages share one long branch to the start/stop routines.
+    jmp .Ltoggle
+.Ldialog_initialize:
+#else
     // One state address serves the leaf writes and the framed callback paths.
     mov edx, offset _picoRunData
     mov eax, dword ptr [esp + 8]
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
-#ifdef PICOCLICKER_XP
-    sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
-#else
     cmp eax, 0x10                  // WM_CLOSE
-#endif
     je .Lclosing_dialog
-#ifdef PICOCLICKER_XP
-    sub eax, 0x100                 // WM_INITDIALOG - WM_CLOSE
-#else
     cmp eax, 2                     // WM_DESTROY
     je .Lclosing_dialog
     sub eax, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
-#endif
     jz .Ldialog_enter
     dec eax
     jz .Lcommand
-#ifdef PICOCLICKER_XP
-    dec eax                        // WM_TIMER is two past WM_COMMAND.
-    dec eax
-    jz .Lclick_timer_dispatch
-#endif
 .Lignored:
     xor eax, eax
-#ifdef PICOCLICKER_XP
-    jmp .Ldialog_return
-#else
     ret 16
-#endif
 .Lclosing_dialog:
-#ifdef PICOCLICKER_XP
-    mov al, .Lclose_selector
-    jmp .Ldialog_enter
-#else
     // The custom loop exits after this callback returns.
     mov byte ptr [edx + .Lclosing], 1
     jmp .Lhandled
-#endif
 .Lcommand:
     mov eax, dword ptr [esp + 12]
 #ifdef PICOCLICKER_WIDE_DIALOG
@@ -75,62 +117,27 @@
     je .Ltoggle_message
     ja .Lignored
     // The active click pair continues to use the selection captured at start.
-#ifdef PICOCLICKER_XP
-    mov dword ptr [edx + .Lxp_button], eax
-#else
     mov byte ptr [edx + .Lselected_button], al
 #endif
-#endif
 .Lhandled:
-#ifdef PICOCLICKER_XP
-    mov al, 1                      // Only WM_INITDIALOG needs exactly TRUE, and its EAX was zero.
-#else
     push 1
     pop eax
-#endif
-.Ldialog_return:
     ret 16
-#ifdef PICOCLICKER_XP
-.Lclick_timer_dispatch:
-    mov eax, dword ptr [esp + 12]
-    lea ecx, [eax - .Lclick_timer_id]
-    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
-    ja .Lignored
-    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
-    bt dword ptr [edx + .Lxp_flags], eax
-    jc .Ldialog_enter
-    jmp .Lhandled
-#endif
 .Lhotkey:
     cmp dword ptr [esp + 12], ID_HOTKEY
     jne .Lignored
     cmp dword ptr [esp + 16], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
-#ifdef PICOCLICKER_XP
-    // BTS latches F1 and reports the previous state in the carry flag.
-    bts dword ptr [edx + .Lxp_flags], .Lrelease_timer_id
-    jc .Lhandled
-#endif
 .Ltoggle_message:
     mov al, 1
 .Ldialog_enter:
     // Win32 can invoke the callback without Run's register state. Establish a fresh context.
     pushad
     mov esi, dword ptr [esp + 36]
-#ifdef PICOCLICKER_XP
-    mov ebx, offset .Lxp_iat_base
-#else
     mov ebx, offset .Lkernel_iat
-#endif
     mov edi, edx
     cmp al, 1
-#ifdef PICOCLICKER_XP
-    je .Ltoggle
-#else
     je .Ltoggle_message_body
-#endif
-#ifdef PICOCLICKER_XP
-    ja .Ltimer_or_close
 #endif
 
     // WM_INITDIALOG reaches this path with EAX zero.
@@ -170,14 +177,12 @@
     mov dword ptr [edi + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
-.Lclose_message_body:
-    // Use the callback's IAT base so EndDialog needs no separate address fixup.
-    push 0
-    push esi
-    call_import EndDialog
 .Ldialog_leave:
+    mov esp, ebp                   // Also drops the POINT if GetCursorPos failed.
     popad
-    jmp .Lhandled
+    push 1
+    pop eax
+    ret 16
 #else
     call .Lstatus
     jmp .Ldialog_leave
@@ -188,21 +193,6 @@
     jmp .Lhandled
 #endif
 #ifdef PICOCLICKER_XP
-.Ltimer_or_close:
-    cmp al, .Lrelease_timer_id
-    jb .Lclick_timer
-    ja .Lclose_message_body
-    push 0x70                      // VK_F1
-    call_import GetAsyncKeyState
-    test ah, ah                    // The sign bit of the returned SHORT means held.
-    js .Ldialog_leave
-    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
-    jmp .Ldialog_leave
-.Lcursor_failed:
-    // Discard the unused POINT through a volatile register.
-    pop ecx
-    pop ecx
-    jmp .Ldialog_leave
 .Lclick_timer:
     push eax                       // Reserve the two DWORDs of the POINT.
     push eax
@@ -210,7 +200,7 @@
     call_import GetCursorPos
     // Both APIs use the same POINT layout. WindowFromPoint pops it by value.
     test eax, eax
-    jz .Lcursor_failed
+    jz .Ldialog_leave
     call_import WindowFromPoint
     push 2                         // GA_ROOT
     push eax
@@ -222,9 +212,9 @@
     push eax
     push 2
     call_import SendInput
-    shr eax, 1
-    jnz .Ldialog_leave
-    jnc .Lclick_timer_failed
+    dec eax                        // SendInput reports at most the two submitted events.
+    jg .Ldialog_leave
+    js .Lclick_timer_failed
     lea eax, [edi + .Lclick_pair + .Linput_size]
     push .Linput_size
     push eax
@@ -366,9 +356,9 @@
 .Lread_interval:
     // Each start captures the interval and button; edits only affect the next start.
 #ifdef PICOCLICKER_XP
-    xor eax, eax
-    push eax                       // Unsigned decimal input.
-    push eax                       // A zero result is rejected by the range check.
+    cdq                            // The command index and WM_HOTKEY are both positive.
+    push edx                       // Unsigned decimal input.
+    push edx                       // A zero result is rejected by the range check.
     push IDC_INTERVAL
     push esi
     call_import GetDlgItemInt

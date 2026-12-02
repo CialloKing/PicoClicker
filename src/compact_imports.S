@@ -98,6 +98,17 @@
 .p2align 3
 #endif
 .Liat_text_begin:
+#ifdef PICOCLICKER_XP
+// Share the failure text while keeping interval and hotkey feedback distinct.
+.Lui_error:
+.Lclick_error:
+.Ltimer_error: .asciz "Err"
+.Linterval:    .asciz "1-60000"
+.Lbusy:        .asciz "Busy"
+.Lf1:          .asciz "F1"
+.Lon:          .asciz "On"
+.Lstop_text:   .asciz "Stop"
+#else
 .Lui_error:    .asciz "UI Err"
 .Lclick_error: .asciz "Click Err"
 .Linterval:    .asciz "1-60000ms"
@@ -106,8 +117,6 @@
 .Lon:          .asciz "On"
 .Lwait_error:
 .Ltimer_error: .asciz "Timer Err"
-#ifdef PICOCLICKER_XP
-.Lstop_text:   .asciz "Stop"
 #endif
 
 // Both callbacks index these flags from their IAT base; the cookie stays aligned.

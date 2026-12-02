@@ -44,15 +44,13 @@
     import GetDlgItemInt, 16
 #endif
     import SendDlgItemMessageA, 20
-#ifndef PICOCLICKER_XP
     import SendInput, 12
+#ifndef PICOCLICKER_XP
     import MsgWaitForMultipleObjectsEx, 20
     import PeekMessageA, 20
     import SetProcessDpiAwarenessContext, 4
 #else
     import GetAsyncKeyState, 4
-    // The packer can place this short name just before the batch in the PE header.
-    import SendInput, 12
     import DialogBoxIndirectParamA, 20
     import EndDialog, 8
     import KillTimer, 8
@@ -163,6 +161,25 @@
 .Ldecode_dialog\@:
     xor eax, eax
     lodsb
+#ifdef PICOCLICKER_XP
+    cmp al, 249
+    jb .Lstore_word\@
+    cmp al, 254
+    jae .Lescape_word\@
+    cmp al, 253
+    je .Lzero_pair\@
+    // 249..252 encode a common style high word and two zero words.
+    sub al, 249
+    mov ah, 0x50
+    stosw
+    dec ecx
+.Lzero_pair\@:
+    xor eax, eax
+    stosd
+    dec ecx
+    jmp .Lnext_word\@
+.Lescape_word\@:
+#else
     cmp al, 253
     jne .Ldecode_word\@
     xor eax, eax                   // Emit the first of two consecutive zero words.
@@ -171,11 +188,13 @@
 .Ldecode_word\@:
     cmp al, 254
     jb .Lstore_word\@
+#endif
     cbw                            // 255 encodes the template word 0xffff.
     jne .Lstore_word\@
     lodsw
 .Lstore_word\@:
     stosw
+.Lnext_word\@:
     loop .Ldecode_dialog\@
 .endm
 

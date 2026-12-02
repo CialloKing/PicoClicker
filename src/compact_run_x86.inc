@@ -28,6 +28,7 @@
 "_PicoClickerEntry@0":
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
+    mov ebp, offset ___ImageBase
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
     mov ebx, offset .Lkernel_iat
     mov edx, offset .Ldialog_template
@@ -39,7 +40,7 @@
     .long "_DialogProc@16"
     push ecx
     push edx
-    push ecx                       // All controls use built-in classes and inline text.
+    push ebp
     call_import DialogBoxIndirectParamA
     inc eax
     jnz .Ldialog_exit              // DialogBoxIndirectParam returns -1 on failure.

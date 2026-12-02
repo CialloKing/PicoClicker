@@ -500,3 +500,19 @@ Experimental x86 从 2,006 B 降到 **1,998 B**，x64 从 2,401 B 降到 **2,393
 默认候选：`build/release-xp-x86/PicoClicker-XP-Legacy.exe`，SHA-256 `29dcaf0551a53c145d8c1e4578a2813e7e2ee860c51d1b813013d91f9f4d82e5`。
 
 单节试验：`build/xp-size-0437/PicoClicker-XP-Legacy-single-section-experimental.exe`，SHA-256 `c284b0ebf608a784dadf3d83ff72f55a482ad178cb83a2e84120f5b11f1dc961`。试验脚本、基线、分阶段产物和检查记录保存在 `build/xp-size-0437`，不作为发行包。
+
+## v0.4.37 后续 XP Legacy 优化（2026-12-03）
+
+用 clang-cl 和 LLD 22.1.8 重建，XP Legacy 成品从 **1,221 B 降至 1,217 B**。PicoPE 从 RC 提取 32 位对话框样式，入口用立即数写入模板。入口先压入 `DialogBoxIndirectParamA` 的参数，再复用已清零的 ECX 作为解码计数。机器指令增加 3 B，编码流减少 4 B。文件头和 `.text` 在磁盘上各占 512 B，`.rdata` 从 197 B 缩到 193 B。成品保留双节权限、13 个按名称导入和 6 个 HIGHLOW 重定位。
+
+| 试验 | XP Legacy 成品 | 观察 |
+| --- | ---: | --- |
+| 对打包完成的候选按文件大小重新排序 | 1,221 B | 对基线和本轮样本无收益 |
+| 提前设置入口参数并调整回调分支顺序 | 1,221 B | 机器指令共缩短 4 B |
+| 合并控件类别标记与类别编号 | 1,270–1,279 B | 编码流缩短 7 B，增长的解码器挤占导入名空间 |
+| 仅将对话框样式改为立即数 | 1,274 B | 同样挤占导入名空间 |
+| 提前设置入口参数并将样式改为立即数 | **1,217 B** | 已接入默认构建 |
+
+最终产物通过 PicoPE 验证和 Windows 10 22H2 隔离桌面冒烟。在首选基址及偏移 `0x20000` 的指令仿真中，入口逐字节还原了原始 278 B 模板，12 个回调用例覆盖了 SendInput 返回 0、1、2、补发释放、取坐标失败、自身窗口过滤和停止后的定时消息。本轮尚未在 XP SP3 上运行 1,217 B 产物。Crinkler 未做链接实测。
+
+其余七个版本均完成构建和 PicoPE 验证，与 v0.4.37 发布产物相比仅有 COFF 时间戳差异。本地 XP Legacy 样本位于 `build/xp-size-after-native/xp/PicoClicker-XP-Legacy.exe`，SHA-256 为 `4be6be7062555fc915c800e06514824e6c87c84a4a9e56f5e30b6bd5a30fc42a`。

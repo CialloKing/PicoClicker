@@ -211,6 +211,93 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     $saved
 }
 
+function Move-XpImportDescriptors([byte[]] $image, [int] $optional, [int] $directories, [int] $headers, $text, $readOnly) {
+    $start = $readOnly.Rva
+    $end = $start + $readOnly.Size
+    $import = $directories + 8
+    $iat = $directories + 96
+    $iatRva = [BitConverter]::ToUInt32($image, $iat)
+    $iatSize = [BitConverter]::ToUInt32($image, $iat + 4)
+    $descriptorSize = 20
+    $liveSize = 2 * $descriptorSize
+    $fullSize = $liveSize + $descriptorSize
+    $offset = $readOnly.Offset
+    if ([BitConverter]::ToUInt32($image, $import) -ne $start -or
+        [BitConverter]::ToUInt32($image, $import + 4) -ne $fullSize -or
+        $iatRva -lt $start + $fullSize -or !$iatSize -or $iatSize % 4 -or $iatRva + $iatSize -gt $end -or
+        ($image[($offset + $liveSize)..($offset + $fullSize - 1)] -ne 0)) { return 0 }
+    if ($text.RawSize + $readOnly.Size -ge $readOnly.RawSize + $text.Size) { return 0 }
+
+    # Only the import and IAT directories may refer to data that will slide within .rdata.
+    for ($index = 0; $index -lt 13; $index++) {
+        if ($index -in 1, 12) { continue }
+        $field = $directories + 8 * $index
+        $rva = [BitConverter]::ToUInt32($image, $field)
+        $size = [BitConverter]::ToUInt32($image, $field + 4)
+        if ($size -and $rva -lt $end -and $rva + $size -gt $start) { return 0 }
+    }
+
+    $fields = [Collections.Generic.List[int]]::new()
+    for ($index = 0; $index -lt $liveSize; $index += $descriptorSize) {
+        $descriptor = $offset + $index
+        if ([BitConverter]::ToUInt64($image, $descriptor) -or [BitConverter]::ToUInt32($image, $descriptor + 8)) { return 0 }
+        $fields.Add($descriptor + 12)
+        $fields.Add($descriptor + 16)
+    }
+    $iatOffset = $offset + $iatRva - $start
+    for ($field = $iatOffset; $field -lt $iatOffset + $iatSize; $field += 4) { $fields.Add($field) }
+    $fixups = [Collections.Generic.List[int]]::new()
+    $reloc = $directories + 40
+    $relocRva = [BitConverter]::ToUInt32($image, $reloc)
+    $relocSize = [BitConverter]::ToUInt32($image, $reloc + 4)
+    if ($relocRva -lt $headers -and $relocRva + $relocSize -le $headers) {
+        $relocOffset = $relocRva
+    } elseif ($relocRva -ge $text.Rva -and $relocRva + $relocSize -le $text.Rva + $text.Size) {
+        $relocOffset = $text.Offset + $relocRva - $text.Rva
+    } else {
+        return 0
+    }
+    for ($block = $relocOffset; $block -lt $relocOffset + $relocSize; $block += $blockSize) {
+        $page = [BitConverter]::ToUInt32($image, $block)
+        $blockSize = [BitConverter]::ToUInt32($image, $block + 4)
+        if ($blockSize -lt 8 -or $blockSize % 4 -or $block + $blockSize -gt $relocOffset + $relocSize) { return 0 }
+        for ($index = $block + 8; $index -lt $block + $blockSize; $index += 2) {
+            $fixup = [BitConverter]::ToUInt16($image, $index)
+            if (!($fixup -shr 12)) { continue }
+            $rva = $page + ($fixup -band 0xfff)
+            if (($fixup -shr 12) -ne 3 -or $rva -lt $text.Rva -or $rva + 4 -gt $text.Rva + $text.Size) { return 0 }
+            $fixups.Add($text.Offset + $rva - $text.Rva)
+        }
+    }
+
+    $base = [BitConverter]::ToUInt32($image, $optional + 28)
+    $updates = @{}
+    foreach ($field in ($fields.ToArray() + $fixups.ToArray())) {
+        $value = [BitConverter]::ToUInt32($image, $field)
+        $rva = if ($field -lt $offset) { [long]$value - $base } else { $value }
+        if ($rva -lt $start -or $rva -ge $end) { continue }
+        if ($rva -lt $start + $fullSize) { return 0 }
+        $updates[$field] = $value - $fullSize
+    }
+
+    foreach ($field in $updates.Keys) { Write-U32 $image $field $updates[$field] }
+    $descriptors = $image[$offset..($offset + $liveSize - 1)]
+    $length = $readOnly.Size - $fullSize
+    [Array]::Copy($image, $offset + $fullSize, $image, $offset, $length)
+    [Array]::Copy($descriptors, 0, $image, $offset + $length, $liveSize)
+    # The loader zero-fills the null descriptor and trailing zero bytes in the last thunk RVA.
+    $size = $length + $liveSize
+    while ($size -gt $length -and !$image[$offset + $size - 1]) { $size-- }
+    [Array]::Clear($image, $offset + $size, $readOnly.RawSize - $size)
+    Write-U32 $image $import ($start + $length)
+    Write-U32 $image $iat ($iatRva - $fullSize)
+    $rawSize = [int]([Math]::Ceiling($size / 512.0) * 512)
+    $saved = $readOnly.RawSize - $rawSize
+    $readOnly.Size = $size
+    $readOnly.RawSize = $rawSize
+    $saved
+}
+
 $temporary = "$destination.$([Guid]::NewGuid().ToString('N')).tmp"
 try {
     [IO.File]::Copy($source, $temporary)
@@ -360,6 +447,9 @@ try {
 
         if ($readOnly.Name -ceq '.rdata') {
             $initialized -= Move-ImportNameTail $image $optional $directories $headers $sections $readOnly
+        }
+        if ($writableExtent -and $placement -cne 'keep') {
+            $initialized -= Move-XpImportDescriptors $image $optional $directories $headers $text $readOnly
         }
         $size = [Math]::Min($text.RawSize + $readOnly.Size, $readOnly.RawSize + $text.Size)
         if ($size -lt $bestSize) {

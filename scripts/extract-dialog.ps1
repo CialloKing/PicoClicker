@@ -3,7 +3,8 @@ param(
     [string] $Resource,
     [Parameter(Mandatory = $true)]
     [string] $OutputFile,
-    [switch] $EncodeWords
+    [switch] $EncodeWords,
+    [switch] $PackControlStyles
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,9 @@ if ($size -lt 18 -or $size % 2 -or $start -ne 64 -or $end -gt $bytes.Length -or 
 }
 
 if (!$EncodeWords) {
+    if ($PackControlStyles) {
+        throw 'Control styles require word encoding.'
+    }
     # Strip the resource record without changing the template's layout or strings.
     [byte[]] $template = [byte[]]::new($size)
     [Array]::Copy($bytes, $start, $template, 0, $size)
@@ -43,16 +47,23 @@ foreach ($literal in $labels.Values) {
 }
 
 # 253 encodes two zero words, 254 introduces a literal word, and 255 encodes 0xffff.
+$firstEscape = if ($PackControlStyles) { 249 } else { 253 }
 $encoded = [Collections.Generic.List[byte]]::new()
 for ($offset = $start; $offset -lt $end; $offset += 2) {
     $word = [BitConverter]::ToUInt16($bytes, $offset)
-    if ($word -eq 0 -and $offset + 2 -lt $end -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
+    if ($PackControlStyles -and $word -ge 0x5000 -and $word -le 0x5003 -and
+        $offset + 4 -lt $end -and [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
+        !$terminators.Contains($offset + 2) -and !$terminators.Contains($offset + 4)) {
+        # WS_CHILD | WS_VISIBLE plus an empty extended style occupies one byte.
+        $encoded.Add(249 + $word - 0x5000)
+        $offset += 4
+    } elseif ($word -eq 0 -and $offset + 2 -lt $end -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset) -and !$terminators.Contains($offset + 2)) {
         $encoded.Add(253)
         $offset += 2
     } elseif ($word -eq 0xffff) {
         $encoded.Add(255)
-    } elseif ($word -ge 253) {
+    } elseif ($word -ge $firstEscape) {
         $encoded.Add(254)
         $encoded.Add($bytes[$offset])
         $encoded.Add($bytes[$offset + 1])

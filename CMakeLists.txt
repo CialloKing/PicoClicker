@@ -201,7 +201,7 @@ if(PICOCLICKER_LEGACY)
             /fo "${xp_dialog_resource}" "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.rc"
         COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1"
-            -Resource "${xp_dialog_resource}" -OutputFile "${xp_dialog_template}" -EncodeWords
+            -Resource "${xp_dialog_resource}" -OutputFile "${xp_dialog_template}" -EncodeWords -PackControlStyles
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1" src/clicker.rc src/resource.h
         VERBATIM
     )

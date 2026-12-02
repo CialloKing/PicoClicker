@@ -125,7 +125,11 @@
 #endif
     mov edi, edx
     cmp al, 1
+#ifdef PICOCLICKER_XP
+    je .Ltoggle
+#else
     je .Ltoggle_message_body
+#endif
 #ifdef PICOCLICKER_XP
     ja .Ltimer_message_body
 #endif
@@ -165,16 +169,13 @@
     load_status_text f1
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
-    call .Lstatus
 #ifdef PICOCLICKER_XP
-    // Let initialization fall through so the callback can branch back to .Lhandled with rel8.
+    jmp .Lstatus
 .Ldialog_leave:
     popad
     jmp .Lhandled
-.Ltoggle_message_body:
-    call .Ltoggle
-    jmp .Ldialog_leave
 #else
+    call .Lstatus
     jmp .Ldialog_leave
 .Ltoggle_message_body:
     call .Ltoggle
@@ -191,6 +192,11 @@
     test ah, ah                    // The sign bit of the returned SHORT means held.
     js .Ldialog_leave
     and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
+    jmp .Ldialog_leave
+.Lcursor_failed:
+    // Discard the unused POINT through a volatile register.
+    pop ecx
+    pop ecx
     jmp .Ldialog_leave
 .Lclick_timer:
     push eax                       // Reserve the two DWORDs of the POINT.
@@ -221,13 +227,6 @@
     call_import SendInput
 .Lclick_timer_failed:
     load_status_text click_error
-    call .Lstop
-    jmp .Ldialog_leave
-.Lcursor_failed:
-    // Discard the unused POINT through a volatile register.
-    pop ecx
-    pop ecx
-    jmp .Ldialog_leave
 #endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
 .Lstop:
@@ -238,7 +237,6 @@
     push .Lclick_timer_id
     push esi
     call_import KillTimer
-    pop edx
 #else
     test byte ptr [edi + .Lgeneration], 1
     jz .Lafter_cancel
@@ -305,10 +303,11 @@
     pop edx
 #else
 .Lshow_start:
-    push edx
 #ifdef PICOCLICKER_XP
+    // KillTimer and the text update share the saved copy of the status pointer.
     load_status_text start
 #else
+    push edx
     mov edx, offset .Lstart
 #endif
     jmp .Ltoggle_label
@@ -328,6 +327,11 @@
 .Lstatus:
     push IDC_STATUS
     pop ecx
+#ifdef PICOCLICKER_XP
+    // Every XP status update ends the current callback.
+    call .Lset_text
+    jmp .Ldialog_leave
+#endif
 .Lset_text:
     push edx
     push 0

@@ -16,8 +16,8 @@
 // The loader cookie is kept only by editions that protect assembly stack frames.
 .section .idata$4,"dr"
 #ifdef PICOCLICKER_XP
-.set .Liat_base_offset, 0
-.set .Lcookie_disp, 0
+.set .Liat_base_offset, .Liat_SendDlgItemMessageA
+.set .Lcookie_disp, -.Liat_base_offset
 #else
 #ifdef __i386__
 .set .Liat_base_offset, 0
@@ -48,11 +48,7 @@ __security_cookie:
 // LLVM otherwise reserves a four-byte displacement for these section-relative constants.
 // The same FF /2 encoding calls through EBX in PE32 and RBX in PE32+.
 .macro call_import name, modrm=0x53
-#ifdef __i386__
-    .set .Ldisp\@, .Liat_\name
-#else
-    .set .Ldisp\@, .Liat_\name - .Liat_GetAncestor
-#endif
+    .set .Ldisp\@, .Liat_\name - .Liat_base_offset
     .if .Ldisp\@ < -128 || .Ldisp\@ > 127
         .error "Compact IAT displacement does not fit in one byte"
     .endif

@@ -118,7 +118,11 @@
     // Win32 can invoke the callback without Run's register state. Establish a fresh context.
     pushad
     mov esi, dword ptr [esp + 36]
+#ifdef PICOCLICKER_XP
+    mov ebx, offset .Lxp_iat_base
+#else
     mov ebx, offset .Lkernel_iat
+#endif
     mov edi, edx
     cmp al, 1
     je .Ltoggle_message_body
@@ -302,7 +306,11 @@
 #else
 .Lshow_start:
     push edx
+#ifdef PICOCLICKER_XP
+    load_status_text start
+#else
     mov edx, offset .Lstart
+#endif
     jmp .Ltoggle_label
 .Lshow_stop:
     push edx

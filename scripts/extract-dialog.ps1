@@ -63,21 +63,30 @@ for ($offset = $start; $offset -lt $end; $offset += 2) {
 
 $assembly = [Collections.Generic.List[string]]::new()
 $assembly.Add(".set .Ldialog_words, $($size / 2)")
-for ($offset = 0; $offset -lt $encoded.Count; $offset += 16) {
-    $count = [Math]::Min(16, $encoded.Count - $offset)
-    $assembly.Add('.byte ' + ($encoded.GetRange($offset, $count) -join ', '))
-}
-
-# The runtime uses these strings as ANSI text. Alias an exact NUL-terminated
-# match in the encoded template, or emit a copy if the dialog text changes.
+# Use real labels so the assembler can resolve differences within the stream.
+# Emit a copy if the encoded template has no exact NUL-terminated ANSI match.
 $encoding = [Text.Encoding]::GetEncoding(28591).GetString($encoded.ToArray())
+$positions = @{}
+$copies = [Collections.Generic.List[string]]::new()
 foreach ($entry in $labels.GetEnumerator()) {
     $literal = $entry.Value
     $position = $encoding.IndexOf($literal + [char]0, [StringComparison]::Ordinal)
     if ($position -ge 0) {
-        $assembly.Add(".set $($entry.Key), .Ldialog_encoding + $position")
+        $positions[$position] = $entry.Key
     } else {
-        $assembly.Add(('{0}: .asciz "{1}"' -f $entry.Key, $literal))
+        $copies.Add(('{0}: .asciz "{1}"' -f $entry.Key, $literal))
     }
 }
+$offset = 0
+foreach ($position in (@($positions.Keys) + $encoded.Count | Sort-Object)) {
+    while ($offset -lt $position) {
+        $count = [Math]::Min(16, $position - $offset)
+        $assembly.Add('.byte ' + ($encoded.GetRange($offset, $count) -join ', '))
+        $offset += $count
+    }
+    if ($offset -lt $encoded.Count) {
+        $assembly.Add($positions[$position] + ':')
+    }
+}
+$assembly.AddRange($copies)
 [IO.File]::WriteAllLines($OutputFile, $assembly, [Text.Encoding]::ASCII)

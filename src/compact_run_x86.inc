@@ -30,7 +30,7 @@
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
-    mov ebx, offset .Lkernel_iat
+    mov ebx, offset .Lxp_iat_base
     mov edx, offset .Ldialog_template
     mov esi, offset .Ldialog_encoding
     mov edi, edx

@@ -44,6 +44,7 @@
 #endif
 #ifdef PICOCLICKER_XP
     import GetDlgItemInt, 16
+.Lxp_iat_base:
 #endif
     import SendDlgItemMessageA, 20
 #ifndef PICOCLICKER_XP
@@ -84,6 +85,7 @@
 #define DIALOG_TITLE .Ltitle
 #define UI_API(x) x##A
 
+#ifndef PICOCLICKER_XP
 #ifdef __x86_64__
 // Moving the template lowers the .rdata floor before the import-name tail.
 .section .text$dialog,"xr"
@@ -92,6 +94,7 @@
 #endif
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
+#endif
 
 // FirstThunk uses .idata$5. The unused lookup-table contribution can hold
 // read-only data immediately before it. The packer verifies the cookie offset.
@@ -103,6 +106,9 @@
 #endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP
+// Keep the encoded Start label close enough to reach from the IAT with disp8.
+.Ldialog_encoding:
+    .include PICO_DIALOG_TEMPLATE
 // Share the timer and input failure text while keeping other feedback distinct.
 .Lclick_error:
 .Ltimer_error: .asciz "Err"

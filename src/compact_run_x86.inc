@@ -31,16 +31,17 @@
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
     mov ebx, offset .Lxp_iat_base
-    mov edx, offset .Ldialog_template
+    mov edi, offset .Ldialog_template
     mov esi, offset .Ldialog_encoding
-    mov edi, edx
-    decode_dialog
-    push ecx                       // The decoder exhausted its word counter.
+    // Save the template pointer and reuse ECX for the null arguments and decoder count.
+    xor ecx, ecx
+    push ecx
     .byte 0x68                     // PUSH imm32 with an absolute COFF fixup.
     .long "_DialogProc@16"
     push ecx
-    push edx
+    push edi
     push ecx                       // All controls use built-in classes and inline text.
+    decode_dialog
     call_import DialogBoxIndirectParamA
     neg eax                        // EndDialog returns 0; dialog creation failure returns -1.
     push eax

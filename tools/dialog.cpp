@@ -62,9 +62,8 @@ std::string encodeDialog(ByteView data, bool xp)
     std::size_t end = words.size();
     if (xp)
     {
-        // The XP decoder copies the style first. The extended style and tail stay zero.
+        // The XP decoder writes the style separately. The extended style and tail stay zero.
         require(u32(data, 4) == 0, "The compact XP dialog requires a zero extended style");
-        encoded.assign(data.begin(), data.begin() + 4);
         begin = 4;
         while (end > begin && !terminators[end - 1] && words[end - 1] == 0)
         {
@@ -134,6 +133,10 @@ std::string encodeDialog(ByteView data, bool xp)
     assembly << ".set .Ldialog_words, " << words.size() << "\r\n"
              << ".set .Ldialog_literal, " << singleLiteral << "\r\n"
              << ".set .Ldecode_count, " << (xp ? tokenCount : end - begin) << "\r\n";
+    if (xp)
+    {
+        assembly << ".set .Ldialog_style, " << u32(data, 0) << "\r\n";
+    }
     std::vector<std::pair<std::size_t, std::string_view>> positions;
     std::ostringstream copies;
     for (const auto& [label, literal] : labels)

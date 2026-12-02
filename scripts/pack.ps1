@@ -190,7 +190,7 @@ try {
 
         $legacyTargets = @(
             @{ Name = 'PicoClicker-XP-Lite'; Edition = 'XP Lite'; Maximum = 6KB; Manifest = $true }
-            @{ Name = 'PicoClicker-XP-Legacy'; Edition = 'XP Legacy'; Maximum = 1320; Manifest = $false; Compact = $true }
+            @{ Name = 'PicoClicker-XP-Legacy'; Edition = 'XP Legacy'; Maximum = 1394; Manifest = $false; Compact = $true }
         )
         $legacySizes = @{}
         foreach ($target in $legacyTargets) {

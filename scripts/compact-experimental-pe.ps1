@@ -42,9 +42,11 @@ function Get-ImportName([byte[]] $image, [int] $field, [long] $rva, [int] $hintS
     [pscustomobject]@{ Field = $field; Start = $rva; End = $rva + $nul - $offset + 1 }
 }
 
-function Get-ImportNames([byte[]] $image, [int] $directories, $readOnly, [int] $width, [long] $iat, [long] $iatSize) {
+function Get-ImportNames([byte[]] $image, [int] $directories, $readOnly, [int] $width) {
     $importRva = [BitConverter]::ToUInt32($image, $directories + 8)
     $importSize = [BitConverter]::ToUInt32($image, $directories + 12)
+    $iat = [BitConverter]::ToUInt32($image, $directories + 96)
+    $iatSize = [BitConverter]::ToUInt32($image, $directories + 100)
     $iatEnd = $iat + $iatSize
     if ($importSize -ne 60 -or $importRva -lt $readOnly.Rva -or $importRva + $importSize -gt $iat -or
         !$iatSize -or $iatSize % $width -or $iatEnd -gt $readOnly.Rva + $readOnly.Size) { return }
@@ -78,10 +80,7 @@ function Get-ImportNames([byte[]] $image, [int] $directories, $readOnly, [int] $
 }
 
 function Get-ImportTailLayout($names, [int] $first, $text, $readOnly, [int] $textSize) {
-    $cut = $names[$first].Start
-    if ($first -gt 0) {
-        $cut = [Math]::Max($cut, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
-    }
+    $cut = [Math]::Max($names[$first].Start, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
     $size = $cut - $readOnly.Rva
     $rawSize = [int]([Math]::Ceiling($size / 512.0) * 512)
     [pscustomobject]@{
@@ -92,8 +91,7 @@ function Get-ImportTailLayout($names, [int] $first, $text, $readOnly, [int] $tex
     }
 }
 
-function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directories, [int] $headers, $sections, $readOnly,
-    [int] $requiredDirectories, [long] $iat, [long] $iatSize) {
+function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directories, [int] $headers, $sections, $readOnly) {
     $reloc = $directories + 40
     $relocRva = [BitConverter]::ToUInt32($image, $reloc)
     $relocSize = [BitConverter]::ToUInt32($image, $reloc + 4)
@@ -107,7 +105,7 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
         return 0
     }
     $width = if ([BitConverter]::ToUInt16($image, $optional) -eq 0x20b) { 8 } else { 4 }
-    $names = @(Get-ImportNames $image $directories $readOnly $width $iat $iatSize)
+    $names = @(Get-ImportNames $image $directories $readOnly $width)
     if ($names.Count -lt 2 -or $headerUsed -ge $headers -or ($image[$headerUsed..($headers - 1)] -ne 0)) { return 0 }
 
     $bias = [long]$readOnly.Offset - $readOnly.Rva
@@ -118,16 +116,14 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
 
     $minimumTable = $table
     $minimumDirectories = [BitConverter]::ToUInt32($image, $directories - 4)
-    while ($minimumDirectories -gt $requiredDirectories -and [BitConverter]::ToUInt64($image, $minimumTable - 8) -eq 0) {
+    while ($minimumDirectories -gt 13 -and [BitConverter]::ToUInt64($image, $minimumTable - 8) -eq 0) {
         $minimumTable -= 8
         $minimumDirectories--
     }
 
-    # The XP image can move every name when the IAT and the other directories are outside the tail.
-    $minimumFirst = if ($requiredDirectories -eq 6) { 0 } else { 1 }
     $first = $names.Count - 1
     $capacity = $headers - $headerUsed + $table - $minimumTable
-    for (; $first -ge $minimumFirst; $first--) {
+    for (; $first -gt 0; $first--) {
         $start = $names[$first].Start
         # Preserve the Hint/Name word alignment, including a shared preceding terminator.
         if ($end - $start + ($start -band 1) -gt $capacity) { break }
@@ -141,7 +137,7 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     # before the header batch. Compare final section order and size both ways.
     $codeFirst = $first
     $candidateEnd = 0
-    for ($index = $first - 1; $index -ge $minimumFirst; $index--) {
+    for ($index = $first - 1; $index -gt 0; $index--) {
         $candidateStart = $names[$index].Start
         $candidateEnd = [Math]::Max($candidateEnd, $names[$index].End)
         $candidateOffset = $text.Size + (($candidateStart -bxor $text.Size) -band 1)
@@ -250,7 +246,6 @@ try {
     $isPE32 = [BitConverter]::ToUInt16($image, $optional) -eq 0x10b
     $config = [BitConverter]::ToUInt32($image, $directories + 80)
     $iat = [BitConverter]::ToUInt32($image, $directories + 96)
-    $iatSize = [BitConverter]::ToUInt32($image, $directories + 100)
     $cookieField = if ($isPE32) { 60 } else { 88 }
     $pointerSize = if ($isPE32) { 4 } else { 8 }
     if ($iat -ge $readOnly.Rva + $readOnly.Size -or
@@ -288,13 +283,6 @@ try {
             [BitConverter]::GetBytes([uint16]$sectionCount).CopyTo($image, $pe + 6)
         }
     }
-    $requiredDirectories = 13
-    if ($writableExtent -and (Get-ImportNames $image $directories $readOnly $pointerSize $iat $iatSize)) {
-        # XP Legacy resolves the imports through each descriptor's writable FirstThunk.
-        # Keep the linked IAT bounds for name packing, and reclaim its directory slot and preceding empty slots.
-        [Array]::Clear($image, $directories + 96, 8)
-        $requiredDirectories = 6
-    }
     $sectionTableSize = 40 * $sectionCount
 
     # Moving the relocations can free space for import names even when it saves
@@ -315,8 +303,8 @@ try {
 
         $directoryCount = 16
         $newTable = $table
-        # Drop only as many empty trailing directories as needed for this placement.
-        while ($newTable + $sectionTableSize + $relocSize -gt $headers -and $directoryCount -gt $requiredDirectories -and
+        # Drop only as many empty trailing directories as needed. Keep the IAT directory.
+        while ($newTable + $sectionTableSize + $relocSize -gt $headers -and $directoryCount -gt 13 -and
             [BitConverter]::ToUInt64($image, $newTable - 8) -eq 0) {
             $newTable -= 8
             $directoryCount--
@@ -371,8 +359,7 @@ try {
         }
 
         if ($readOnly.Name -ceq '.rdata') {
-            $initialized -= Move-ImportNameTail $image $optional $directories $headers $sections $readOnly `
-                $requiredDirectories $iat $iatSize
+            $initialized -= Move-ImportNameTail $image $optional $directories $headers $sections $readOnly
         }
         $size = [Math]::Min($text.RawSize + $readOnly.Size, $readOnly.RawSize + $text.Size)
         if ($size -lt $bestSize) {

@@ -23,6 +23,7 @@ struct ImportTable
     std::vector<std::string> libraries;
     std::vector<std::string_view> symbols;
     bool shared = true;
+    bool boundedIat = true;
 
     bool has(std::string_view symbol) const
     {
@@ -33,6 +34,7 @@ struct ImportTable
 ImportTable readImports(const Pe& pe)
 {
     const auto directory = pe.directory(imports);
+    const auto addressTable = pe.directory(iat);
     const auto descriptors = pe.mappedBytes(directory.rva);
     require(directory.rva && directory.size <= descriptors.size, "Invalid PE import directory");
     ImportTable table;
@@ -73,6 +75,8 @@ ImportTable readImports(const Pe& pe)
         }
         require(contains(slots.size, slot, width) &&
             contains(pe.mappedBytes(address).size, 0, slot + width), "Invalid PE import address table or terminator");
+        table.boundedIat &= addressTable.rva != 0 && address >= addressTable.rva &&
+            address + slot + width <= addressTable.end();
     }
     require(false, "Missing PE import descriptor terminator");
     return {};
@@ -168,7 +172,8 @@ void verifyModern(const Pe& pe, const fs::path& mapImage, Edition edition, bool 
 {
     const bool experimental = edition == Edition::experimental;
     const bool compactLite = edition == Edition::lite && lld;
-    require((!experimental && !compactLite) || table.shared, "Expected shared import lookup and address tables");
+    require((!experimental && !compactLite) || (table.shared && table.boundedIat),
+        "Expected shared imports within the IAT directory");
     const auto directory = pe.directory(loadConfig);
     const auto config = slice(pe.rvaBytes(directory.rva), 0, directory.size);
     const Offset cookieOffset = pe.plus ? offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, SecurityCookie) :
@@ -228,7 +233,7 @@ void verifyXp(const Pe& pe, Edition edition, const ImportTable& table)
             table.has("KillTimer") && table.has("EndDialog") && !table.has("CreateWaitableTimerW") &&
             !table.has("SetWaitableTimer") && !table.has("CancelWaitableTimer") &&
             !table.has("MsgWaitForMultipleObjectsEx") && !table.has("PeekMessageA") &&
-            table.shared && resource.rva == 0 && resource.size == 0 &&
+            table.shared && table.boundedIat && resource.rva == 0 && resource.size == 0 &&
             pe.directory(loadConfig).rva == 0 && pe.directory(loadConfig).size == 0,
             "Unexpected XP Legacy imports, resources or load config");
     }

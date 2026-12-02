@@ -112,6 +112,81 @@ private:
     HANDLE file;
 };
 
+class ReleaseDirectory
+{
+public:
+    explicit ReleaseDirectory(const fs::path& output) : destination(output)
+    {
+        unsigned sequence = 0;
+        do
+        {
+            staging = output.parent_path() / (L"." + output.filename().wstring() + L"-" +
+                std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(sequence++) + L".tmp");
+        }
+        while (!fs::create_directory(staging));
+    }
+
+    ~ReleaseDirectory()
+    {
+        if (cleanup)
+        {
+            std::error_code ignored;
+            fs::remove_all(staging, ignored);
+        }
+    }
+
+    ReleaseDirectory(const ReleaseDirectory&) = delete;
+    ReleaseDirectory& operator=(const ReleaseDirectory&) = delete;
+
+    fs::path pending() const
+    {
+        return staging / "new";
+    }
+
+    void publish()
+    {
+        const auto next = pending();
+        const auto previous = staging / "previous";
+        const bool hasPrevious = fs::exists(destination);
+        if (hasPrevious)
+        {
+            // Keep files managed by the caller, including editions from a previous invocation.
+            for (const auto& entry : fs::directory_iterator(destination))
+            {
+                const auto target = next / entry.path().filename();
+                if (!fs::exists(target))
+                {
+                    fs::copy(entry.path(), target, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+                }
+            }
+            fs::rename(destination, previous);
+        }
+
+        // Publish only a complete directory and restore the previous one if the swap fails.
+        std::error_code failure;
+        fs::rename(next, destination, failure);
+        if (failure && hasPrevious)
+        {
+            std::error_code rollback;
+            fs::rename(previous, destination, rollback);
+            if (rollback)
+            {
+                cleanup = false;
+                throw std::runtime_error("Cannot restore the previous release from " + utf8(previous));
+            }
+        }
+        if (failure)
+        {
+            throw fs::filesystem_error("Cannot publish the release", next, destination, failure);
+        }
+    }
+
+private:
+    fs::path destination;
+    fs::path staging;
+    bool cleanup = true;
+};
+
 bool isVersion(std::string_view text)
 {
     for (int item = 0; item < 3; ++item)
@@ -299,14 +374,19 @@ void packRelease(const ReleaseOptions& options)
     const auto parent = options.root / "dist";
     fs::create_directories(parent);
     const ReleaseLock lock(parent / (".v" + version + ".lock"));
-    const auto destination = parent / ("v" + version);
-    fs::create_directories(destination);
+    ReleaseDirectory release(parent / ("v" + version));
+    const auto pending = release.pending();
+    fs::create_directory(pending);
     for (const auto& build : builds)
     {
-        writeFile(destination / build.name, build.bytes);
+        writeFile(pending / build.name, build.bytes);
+    }
+    writeFile(pending / "RELEASE_NOTES.md", notes.str());
+    writeFile(pending / "SHA256SUMS.txt", checksums.str());
+    release.publish();
+    for (const auto& build : builds)
+    {
         std::cout << build.name << "  " << build.bytes.size() << " bytes\n";
     }
-    writeFile(destination / "RELEASE_NOTES.md", notes.str());
-    writeFile(destination / "SHA256SUMS.txt", checksums.str());
 }
 }

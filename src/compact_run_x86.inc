@@ -29,21 +29,22 @@
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     mov ebp, offset ___ImageBase
-    lea ebx, [ebp + .Lkernel_iat@IMGREL]
-    lea edx, [ebp + .Ldialog_template@IMGREL]
-    lea esi, [ebp + .Ldialog_encoding@IMGREL]
+    // These PE32 fixups fit in the header and keep the entry instructions shorter.
+    mov ebx, offset .Lkernel_iat
+    mov edx, offset .Ldialog_template
+    mov esi, offset .Ldialog_encoding
     mov edi, edx
     decode_dialog
-    lea eax, [ebp + "_DialogProc@16"@IMGREL]
     push ecx                       // The decoder exhausted its word counter.
-    push eax
+    .byte 0x68                     // PUSH imm32 with an absolute COFF fixup.
+    .long "_DialogProc@16"
     push ecx
     push edx
     push ebp
     call_import DialogBoxIndirectParamA
     inc eax
     jz .Ldialog_error              // DialogBoxIndirectParam returns -1 on failure.
-    xor eax, eax
+    dec eax
     push eax
     call_import ExitProcess
 .Ldialog_error:

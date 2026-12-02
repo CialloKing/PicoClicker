@@ -165,7 +165,8 @@
     and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
     jmp .Ldialog_leave
 .Lclick_timer:
-    sub esp, 8
+    push eax                       // Reserve the two DWORDs of the POINT.
+    push eax
     push esp
     call_import GetCursorPos
     // Both APIs use the same POINT layout. WindowFromPoint pops it by value.

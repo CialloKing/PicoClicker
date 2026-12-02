@@ -74,7 +74,7 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 
 ## v0.4.30 成品体积
 
-下表为 v0.4.30 使用 clang-cl 22.1.8 和 LLD 生成的成品大小。XP Legacy 本版通过了 Windows 10 测试。最近一次通过 Windows XP SP3 x86 虚拟机验收的版本为 v0.4.29。[下载 v0.4.30](https://github.com/CialloKing/PicoClicker/releases/tag/v0.4.30)
+下表为 v0.4.30 使用 clang-cl 22.1.8 和 LLD 生成的成品大小。XP Legacy 本版通过了 Windows 10 和 Windows XP SP3 x86 虚拟机测试，覆盖启动、间隔边界、按钮与 F1 启停以及三种鼠标键连点。[下载 v0.4.30](https://github.com/CialloKing/PicoClicker/releases/tag/v0.4.30)
 
 | 架构 | 普通版 | Lite | 实验性极简版 | XP Lite | XP Legacy |
 | --- | ---: | ---: | ---: | ---: | ---: |

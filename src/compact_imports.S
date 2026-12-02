@@ -198,19 +198,22 @@ HINT_SECTION
     xor eax, eax
     lodsb
 #ifdef PICOCLICKER_XP
-    cmp al, 249
+    cmp al, 248
     jb .Lstore_word\@
     cmp al, 254
     jae .Lescape_word\@
     cmp al, 253
     je .Lzero_pair\@
-    // 249..252 encode the common style high word and two zero words.
-    sub al, 249
+    // 248 shares the style token's store/skip path with a zero high word.
+    sub al, 248
+    jz .Lstyle_store\@
+    dec eax                        // 249..252 encode a style high word and two zeros.
     cmp al, 1
     jne .Lstyle_high\@
     or al, 0x80                    // The interval edit uses WS_TABSTOP.
 .Lstyle_high\@:
     mov ah, 0x50
+.Lstyle_store\@:
     stosw
 .Lzero_pair\@:
     scasd                          // Advance across two zero words in the fresh BSS buffer.
@@ -228,7 +231,15 @@ HINT_SECTION
 #endif
     cbw                            // 255 encodes the template word 0xffff.
     jne .Lstore_word\@
+#ifdef PICOCLICKER_XP
+    .if .Ldialog_literal >= 0
+        mov ax, .Ldialog_literal
+    .else
+        lodsw
+    .endif
+#else
     lodsw
+#endif
 .Lstore_word\@:
     stosw
 .Lnext_word\@:

@@ -46,9 +46,11 @@ foreach ($literal in $labels.Values) {
     }
 }
 
-# 253 encodes two zero words, 254 introduces a literal word, and 255 encodes 0xffff.
-$firstEscape = if ($PackControlStyles) { 249 } else { 253 }
+# XP also reserves 248 for three zero words. Shared string terminators stay literal.
+$firstEscape = if ($PackControlStyles) { 248 } else { 253 }
 $encoded = [Collections.Generic.List[byte]]::new()
+$literalPositions = [Collections.Generic.List[int]]::new()
+$literals = [Collections.Generic.HashSet[int]]::new()
 $tokens = 0
 $wordsStart = $start
 $wordsEnd = $end
@@ -74,6 +76,12 @@ for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
         # Use the otherwise idle style slot for the Tab-stop interval edit.
         $encoded.Add(249 + ($word -band 3))
         $offset += 4
+    } elseif ($PackControlStyles -and $word -eq 0 -and $offset + 4 -lt $wordsEnd -and
+        [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
+        !$terminators.Contains($offset) -and !$terminators.Contains($offset + 2) -and
+        !$terminators.Contains($offset + 4)) {
+        $encoded.Add(248)
+        $offset += 4
     } elseif ($word -eq 0 -and $offset + 2 -lt $wordsEnd -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset) -and !$terminators.Contains($offset + 2)) {
         $encoded.Add(253)
@@ -81,6 +89,8 @@ for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
     } elseif ($word -eq 0xffff) {
         $encoded.Add(255)
     } elseif ($word -ge $firstEscape) {
+        $literalPositions.Add($encoded.Count)
+        [void]$literals.Add($word)
         $encoded.Add(254)
         $encoded.Add($bytes[$offset])
         $encoded.Add($bytes[$offset + 1])
@@ -89,8 +99,18 @@ for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
     }
 }
 
+$dialogLiteral = -1
+if ($PackControlStyles -and $literals.Count -eq 1) {
+    # One uncommon word can live in the decoder immediate instead of the stream.
+    # Keep the generic literal escape when a changed RC template needs more words.
+    $dialogLiteral = @($literals)[0]
+    for ($index = $literalPositions.Count - 1; $index -ge 0; $index--) {
+        $encoded.RemoveRange($literalPositions[$index] + 1, 2)
+    }
+}
 $assembly = [Collections.Generic.List[string]]::new()
 $assembly.Add(".set .Ldialog_words, $($size / 2)")
+$assembly.Add(".set .Ldialog_literal, $dialogLiteral")
 # XP counts tokens, so multiword tokens need no extra runtime decrements.
 $decodeCount = if ($PackControlStyles) { $tokens } else { ($wordsEnd - $wordsStart) / 2 }
 $assembly.Add(".set .Ldecode_count, $decodeCount")

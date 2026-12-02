@@ -316,17 +316,17 @@
 .Ltoggle_label:
     push IDC_TOGGLE
     pop ecx
+#ifdef PICOCLICKER_XP
+    jmp .Lset_text
+.Lstatus_next:
+#else
     call .Lset_text
+#endif
     pop edx
 #endif
 .Lstatus:
     push IDC_STATUS
     pop ecx
-#ifdef PICOCLICKER_XP
-    // Every XP status update ends the current callback.
-    call .Lset_text
-    jmp .Ldialog_leave
-#endif
 .Lset_text:
     push edx
     push 0
@@ -334,7 +334,14 @@
     push ecx
     push esi
     call_import UI_API(SendDlgItemMessage)
+#ifdef PICOCLICKER_XP
+    // Only the button label path has a second text pointer saved on the frame.
+    cmp esp, ebp
+    jne .Lstatus_next
+    jmp .Ldialog_leave
+#else
     ret
+#endif
 
 #ifdef PICOCLICKER_XP
 .Ltimer_failed:

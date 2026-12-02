@@ -1,9 +1,11 @@
 .intel_syntax noprefix
 
 #ifdef PICOCLICKER_XP
-// The timer IDs also select the two timer paths in the shared callback frame.
+// The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
 .set .Lrelease_timer_id, 3
+.set .Lclick_running, 1 << .Lclick_timer_id
+.set .Lhotkey_held, 1 << .Lrelease_timer_id
 #endif
 
 .text
@@ -21,10 +23,6 @@
     mov eax, dword ptr [esp + 8]
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
-#ifdef PICOCLICKER_XP
-    cmp eax, 0x113                 // XP uses a timer to detect F1 release.
-    je .Lclick_timer_dispatch
-#endif
     cmp eax, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
 #ifndef PICOCLICKER_XP
@@ -35,6 +33,10 @@
     jz .Ldialog_enter
     dec eax
     jz .Lcommand
+#ifdef PICOCLICKER_XP
+    sub eax, 2                     // WM_TIMER is two past WM_COMMAND.
+    jz .Lclick_timer_dispatch
+#endif
 .Lignored:
     xor eax, eax
     ret 16
@@ -72,18 +74,13 @@
 #ifdef PICOCLICKER_XP
 .Lclick_timer_dispatch:
     mov eax, dword ptr [esp + 12]
-    cmp eax, .Lclick_timer_id
-    je .Lcheck_click_timer
-    cmp eax, .Lrelease_timer_id
-    jne .Lignored
-    cmp byte ptr [edx + .Lhotkey_down], 0
-    je .Lhandled
-    jmp .Ldialog_enter
-.Lcheck_click_timer:
-    // KillTimer leaves any WM_TIMER already in the queue.
-    test byte ptr [edx + .Lgeneration], 1
-    jz .Lhandled
-    jmp .Ldialog_enter
+    lea ecx, [eax - .Lclick_timer_id]
+    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
+    ja .Lignored
+    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
+    bt dword ptr [edx + .Lxp_flags], eax
+    jc .Ldialog_enter
+    jmp .Lhandled
 #endif
 .Lhotkey:
     cmp dword ptr [esp + 12], ID_HOTKEY
@@ -91,9 +88,9 @@
     cmp dword ptr [esp + 16], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
 #ifdef PICOCLICKER_XP
-    cmp byte ptr [edx + .Lhotkey_down], 0
+    test byte ptr [edx + .Lxp_flags], .Lhotkey_held
     jne .Lhandled
-    mov byte ptr [edx + .Lhotkey_down], 1
+    or byte ptr [edx + .Lxp_flags], .Lhotkey_held
 #endif
 .Ltoggle_message:
     mov al, 1
@@ -124,7 +121,7 @@
     push esi
     call_import SetTimer
     test eax, eax
-    jz .Lhotkey_busy
+    jz .Linitial_status
 #endif
     push 0x70                      // VK_F1
 #ifdef PICOCLICKER_XP
@@ -136,18 +133,12 @@
     push esi
     call_import RegisterHotKey
 #ifdef PICOCLICKER_XP
-    test eax, eax
-    jz .Lhotkey_busy
-    load_status_text f1
-    jmp .Lsave_idle
-.Lhotkey_busy:
-    load_status_text busy
-#else
+.Linitial_status:
+#endif
     load_status_text busy
     test eax, eax
     jz .Lsave_idle
     load_status_text f1
-#endif
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
     call .Lstatus
@@ -156,7 +147,13 @@
     call .Ltoggle
 .Ldialog_leave:
     popad
+#ifdef PICOCLICKER_XP
+    push 1
+    pop eax
+    ret 16
+#else
     jmp .Lhandled
+#endif
 #ifdef PICOCLICKER_XP
 .Ltimer_message_body:
     cmp al, .Lclick_timer_id
@@ -165,7 +162,7 @@
     call_import GetAsyncKeyState
     test ah, ah                    // The sign bit of the returned SHORT means held.
     js .Ldialog_leave
-    mov byte ptr [edi + .Lhotkey_down], 0
+    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
     jmp .Ldialog_leave
 .Lclick_timer:
     sub esp, 8
@@ -203,23 +200,27 @@
 #endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
 .Lstop:
+#ifdef PICOCLICKER_XP
+    // Both XP callers supply a status and stop a running click timer.
+    and byte ptr [edi + .Lxp_flags], ~.Lclick_running & 0xff
+    push edx
+    push .Lclick_timer_id
+    push esi
+    call_import KillTimer
+    pop edx
+#else
     test byte ptr [edi + .Lgeneration], 1
     jz .Lafter_cancel
     inc dword ptr [edi + .Lgeneration]
     push edx
-#ifdef PICOCLICKER_XP
-    push .Lclick_timer_id
-    push esi
-    call_import KillTimer
-#else
     push dword ptr [edi + .Ltimer]
     call_import CancelWaitableTimer
-#endif
     pop edx
 .Lafter_cancel:
     test edx, edx
     jne .Lshow_start
     ret
+#endif
 
 #ifdef PICOCLICKER_WIDE_DIALOG
 .Lread_button:
@@ -310,7 +311,11 @@
     jmp .Lstatus
 #endif
 .Ltoggle:
+#ifdef PICOCLICKER_XP
+    test byte ptr [edi + .Lxp_flags], .Lclick_running
+#else
     test byte ptr [edi + .Lgeneration], 1
+#endif
     jz .Lread_interval
     mov edx, dword ptr [edi + .Lidle_status]
     jmp .Lstop
@@ -435,11 +440,13 @@
     mov dword ptr [edi + .Lclick_pair + .Lmouse_flags], eax
     add eax, eax                   // The release flag follows its press flag.
     mov dword ptr [edi + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
-    inc dword ptr [edi + .Lgeneration]
-    load_status_text on
 #ifdef PICOCLICKER_XP
+    or byte ptr [edi + .Lxp_flags], .Lclick_running
+    load_status_text on
     jmp .Lshow_stop
 #else
+    inc dword ptr [edi + .Lgeneration]
+    load_status_text on
     call .Lshow_stop
     jmp .Ltoggle_return
 #endif

@@ -4,6 +4,7 @@
 .intel_syntax noprefix
 
 .set .Lgeneration, 0
+.set .Lxp_flags, .Lgeneration      // XP uses window timers and needs only two state bits.
 .set .Ltimer, 4
 .set .Lidle_status, 8
 .set .Lclick_pair, 12
@@ -11,7 +12,6 @@
 .set .Linput_size, 28
 .set .Lselected_button, 68
 .set .Lclosing, 69
-.set .Lhotkey_down, 70
 
 // The dialog manager calls this address, which the assembly builds from its RVA.
 #ifndef PICOCLICKER_XP

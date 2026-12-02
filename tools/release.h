@@ -17,6 +17,7 @@ struct ReleaseOptions
 {
     fs::path root = ".";
     fs::path verificationReport;
+    std::string sourceCommit;
     bool experimental = false;
     bool legacy = false;
 };

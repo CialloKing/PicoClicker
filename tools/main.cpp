@@ -35,7 +35,49 @@ void usage(std::ostream& output)
 {
     output << "Usage: PicoPE extract-dialog <raw|words|xp> <input.res> <output>\n"
            << "       PicoPE compact-pe <standard|lite|experimental|xp> <linked.exe> <output.exe>\n"
-           << "       PicoPE verify <standard|lite|experimental|xp-lite|xp> <image.exe>\n";
+           << "       PicoPE verify <standard|lite|experimental|xp-lite|xp> <image.exe>\n"
+           << "       PicoPE pack-release --source-commit <hash> [--root <path>]\n"
+           << "               [--experimental] [--legacy] [--verification-report <path>]\n";
+}
+
+pico::ReleaseOptions parseReleaseOptions(int argc, wchar_t** argv)
+{
+    pico::ReleaseOptions options;
+    for (int index = 2; index < argc; ++index)
+    {
+        const std::wstring_view flag(argv[index]);
+        if (flag == L"--experimental")
+        {
+            options.experimental = true;
+        }
+        else if (flag == L"--legacy")
+        {
+            options.legacy = true;
+        }
+        else if (flag == L"--source-commit" || flag == L"--root" || flag == L"--verification-report")
+        {
+            pico::require(index + 1 < argc && !std::wstring_view(argv[index + 1]).starts_with(L"--"),
+                "Missing value for " + pico::utf8(argv[index]));
+            const auto* value = argv[++index];
+            if (flag == L"--source-commit")
+            {
+                options.sourceCommit = pico::utf8(value);
+            }
+            else if (flag == L"--root")
+            {
+                options.root = value;
+            }
+            else
+            {
+                options.verificationReport = value;
+            }
+        }
+        else
+        {
+            throw std::runtime_error("Unknown release option " + pico::utf8(argv[index]));
+        }
+    }
+    return options;
 }
 }
 
@@ -66,13 +108,22 @@ int wmain(int argc, wchar_t** argv)
             const auto image = pico::readFile(argv[3]);
             if (experimental)
             {
-                pico::writeFile(destination, pico::compactExperimentalPe(image, mode == L"xp"));
+                const auto edition = parseEdition(mode);
+                const auto output = pico::compactExperimentalPe(image, edition == pico::Edition::xpLegacy);
+                const pico::Pe pe(output);
+                pico::verifyReleaseImage(pe, edition, edition != pico::Edition::xpLegacy && pe.plus, true);
+                pico::writeFile(destination, output);
             }
             else
             {
                 const auto output = pico::compactPe(image, mode == L"lite");
                 pico::writeFile(destination, output ? pico::ByteView(*output) : pico::ByteView(image));
             }
+            return 0;
+        }
+        if (argc >= 2 && std::wstring_view(argv[1]) == L"pack-release")
+        {
+            pico::packRelease(parseReleaseOptions(argc, argv));
             return 0;
         }
         if (argc == 4 && std::wstring_view(argv[1]) == L"verify")

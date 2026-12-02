@@ -7,7 +7,7 @@ endif()
 
 add_executable(PicoPE EXCLUDE_FROM_ALL
     tools/main.cpp tools/io.cpp tools/dialog.cpp tools/pe.cpp tools/compact.cpp
-    tools/experimental.cpp tools/xp.cpp tools/release_verify.cpp
+    tools/experimental.cpp tools/xp.cpp tools/release.cpp tools/release_verify.cpp
 )
 set_target_properties(PicoPE PROPERTIES
     CXX_STANDARD 20
@@ -17,6 +17,7 @@ set_target_properties(PicoPE PROPERTIES
 )
 target_compile_options(PicoPE PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(PicoPE PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(PicoPE PRIVATE bcrypt)
 
 set_property(SOURCE src/clicker.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.manifest")
 set(compile_options /W4 /WX /utf-8 /GS /guard:cf)

@@ -18,7 +18,7 @@ PicoClicker 是一个原生 Windows 鼠标连点器，追求尽可能小的软�
 
 ## 构建
 
-开发环境需要带 Windows SDK 的 Visual Studio C++ Build Tools、CMake 3.29 或更新版本和 LLVM。把 `clang-cl`、`lld-link` 和 `llvm-readobj` 加入 PATH。
+开发环境需要带 Windows SDK 的 Visual Studio C++ Build Tools、CMake 3.29 或更新版本和 LLVM。把 `clang-cl`、`lld-link` 加入 PATH，打包发布时还需要 Git。
 
 在两个独立的 Visual Studio Developer Command Prompt 中，进入仓库后分别运行下列命令。
 
@@ -57,7 +57,7 @@ cmake --build --preset release-xp-x86
 
 ### 实验性极简版
 
-先运行上面对应架构的 CMake 配置命令，再显式构建 `PicoClickerExperimental`。该目标需要 clang-cl、LLD 和 PowerShell，并在对应构建目录生成 `PicoClicker-Experimental.exe`。
+先运行上面对应架构的 CMake 配置命令，再显式构建 `PicoClickerExperimental`。CMake 会编译并调用 C++ 工具 `PicoPE`，在对应构建目录生成 `PicoClicker-Experimental.exe`。XP Legacy 也使用同一工具。
 
 ```bat
 cmake --build --preset release-x86 --target PicoClickerExperimental
@@ -81,19 +81,26 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 | x86 | 6,144 字节 | 3,072 字节 | 1,994 字节 | 5,632 字节 | 1,221 字节 |
 | x64 | 7,168 字节 | 3,584 字节 | 2,389 字节 | — | — |
 
-两种架构构建完成后，在仓库根目录运行打包脚本。发布说明可以附上实测记录。
+## 发布打包
 
-```powershell
-.\scripts\pack.ps1 -VerificationReport '本地验收记录.md'
+构建两种架构的普通版、Lite、现代 Experimental 以及 XP Lite 和 XP Legacy 后，在仓库根目录运行以下命令。可用 `VERIFICATION_REPORT` 将本地验收记录附到发布说明。
+
+```bat
+cmake --build --preset release-x64 --target PicoPE
+cmake -DINCLUDE_EXPERIMENTAL=ON -DINCLUDE_LEGACY=ON "-DVERIFICATION_REPORT=本地验收记录.md" -P cmake/Release.cmake
 ```
 
-发布预设在链接普通版和 Lite 时为资源树预留空间，打包后窗口和清单位于 PE 的 `.rsrc` 节首。脚本将重定位表原样搬入只读数据节。Lite 在该节放不下时可以使用代码节的现有填充空间。修改窗口资源或清单后，应重新核对预留大小和成品体积。
+CMake 读取当前 Git 提交并调用 PicoPE。省略两个 `INCLUDE_*` 参数时，发布包包含 x86 和 x64 的普通版与 Lite。构建与发布打包均可直接从开发者命令提示符运行。
 
-两个 x64 版本在使用 clang-cl 和 LLD 时都采用紧凑 PE 加载配置。打包脚本会分别检查两个版本的保护标志和链接映射。各项优化的实测收益见[反汇编体积分析](docs/size-analysis-v0.4.5.md)。
+发布预设在链接普通版和 Lite 时为资源树预留空间，打包后窗口和清单位于 PE 的 `.rsrc` 节首。PicoPE 将重定位表原样搬入只读数据节。Lite 在该节放不下时可以使用代码节的现有填充空间。修改窗口资源或清单后，应重新核对预留大小和成品体积。
 
-脚本核对成品的架构、体积、导入表、资源和 PE 配置，然后在 `dist/v<版本>` 写入 EXE、SHA-256 校验值和发布说明。使用 `-IncludeExperimental -IncludeLegacy` 时，目录中包含八份现代与 XP x86 构建。比对体积时以 `dist` 中的成品为准。
+PicoPE 直接读取最终 EXE，核对架构、导入、资源、重定位、加载配置和体积，同时检查紧凑 CFG 所需的链接映射。它还会用链接产物重生成 Experimental 和 XP Legacy，检测待打包的文件是否过期。验证通过后，工具在 `dist/v<版本>` 写入 EXE、`SHA256SUMS.txt` 和 `RELEASE_NOTES.md`。各项优化的实测收益见[反汇编体积分析](docs/size-analysis-v0.4.5.md)。
 
-构建两种架构的现代 Experimental 版及 XP x86 两个 Legacy 版后，使用 `-IncludeExperimental -IncludeLegacy` 将八个版本一并纳入发布说明和校验清单。
+可独立验证压缩后的成品，例如：
+
+```bat
+build\release-x64\PicoPE.exe verify xp build\release-xp-x86\PicoClicker-XP-Legacy.exe
+```
 
 普通版的体积上限为 x86 9 KiB、x64 13 KiB，极限精简版的上限为 x86 6 KiB、x64 7.5 KiB。
 

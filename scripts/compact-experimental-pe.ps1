@@ -313,6 +313,94 @@ function Move-XpImportDescriptors([byte[]] $image, [int] $optional, [int] $direc
     $saved
 }
 
+function Move-XpPeHeader([byte[]] $image, [int] $pe, [int] $headers, $text, $data) {
+    $optional = $pe + 24
+    $directories = $optional + 96
+    $headerEnd = $data.Header + 40
+    $dataOffset = [BitConverter]::ToUInt32($image, $data.Header + 20)
+    $bias = [long]$dataOffset - $data.Rva
+    $iat = [BitConverter]::ToUInt32($image, $directories + 96)
+    $iatSize = [BitConverter]::ToUInt32($image, $directories + 100)
+    $import = [BitConverter]::ToUInt32($image, $directories + 8)
+    $reloc = [BitConverter]::ToUInt32($image, $directories + 40)
+    $relocSize = [BitConverter]::ToUInt32($image, $directories + 44)
+    $descriptor = $bias + $import
+    $tail = $bias + $iat + $iatSize
+    if ([BitConverter]::ToUInt16($image, $optional) -ne 0x10b -or
+        [BitConverter]::ToUInt32($image, $optional + 32) -ne 4096 -or $text.Rva -ne 4096 -or
+        $text.Header -ge $data.Header -or $dataOffset + $data.Size -ne $image.Length -or
+        $iat -lt $data.Rva -or $iatSize -lt 8 -or $iatSize % 4 -or $tail -ne $descriptor + 4 -or
+        !$relocSize -or $reloc + $relocSize -gt $pe -or
+        [BitConverter]::ToUInt32($image, $directories + 12) -ne 60 -or
+        $image.Length -le $tail -or $image.Length -gt $descriptor + 40) { return }
+
+    # Only these three data directories have addresses in this XP image.
+    $directoryCount = [BitConverter]::ToUInt32($image, $directories - 4)
+    for ($index = 0; $index -lt $directoryCount; $index++) {
+        if ($index -notin 1, 5, 12 -and [BitConverter]::ToUInt64($image, $directories + 8 * $index)) { return }
+    }
+
+    # The loader uses e_lfanew at 0x3c. At this PE offset it also occupies
+    # PE32 BaseOfData, which is informational. The RVA layout stays unchanged.
+    $newPe = 12
+    $shift = $pe - $newPe
+    $newReloc = $headerEnd - $shift
+    $nameStart = $newReloc + $relocSize
+    # Page-aligned images zero-fill the rest of the header page. The two live
+    # descriptors occupy disk bytes, and the null one begins at SizeOfHeaders.
+    $newDescriptor = $headers - 40
+    $fields = @(($descriptor + 12), ($descriptor + 32))
+    for ($slot = $bias + $iat; $slot -lt $tail; $slot += 4) { $fields += $slot }
+    $names = @(foreach ($field in $fields) {
+        $rva = [BitConverter]::ToUInt32($image, $field)
+        if (!$rva -or ($rva -ge $text.Rva -and $rva -lt $text.Rva + $text.Size)) { continue }
+        if ($rva -lt $headerEnd -or $rva -ge $headers) { return }
+        $string = $rva + 2 * [int]($field -lt $descriptor)
+        if ($string -ge $headers) { return }
+        $end = [Array]::IndexOf($image, [byte]0, $string, $headers - $string)
+        if ($end -le $string) { return }
+        [pscustomobject]@{ Field = $field; Start = $rva; End = $end + 1 }
+    }) | Sort-Object Start
+    if (!$names -or $nameStart -ge $newDescriptor) { return }
+
+    # Keep overlapping name hints intact. A small prefix can move to the
+    # bytes freed by the descriptors if the rest fits after the new headers.
+    $first = $names[0].Start
+    $last = ($names.End | Measure-Object -Maximum).Maximum
+    $split = $first
+    $prefixEnd = $first
+    foreach ($name in $names) {
+        $split = $name.Start
+        if ($nameStart + ($split -band 1) + $last - $split -le $newDescriptor) { break }
+        $prefixEnd = [Math]::Max($prefixEnd, $name.End)
+    }
+    $headerTarget = $nameStart + ($split -band 1)
+    if ($headerTarget + $last - $split -gt $newDescriptor) { return }
+    $length = $tail + $prefixEnd - $first
+    if ($length -ge $image.Length) { return }
+
+    [byte[]] $candidate = [byte[]]::new($length)
+    [Array]::Copy($image, $headers, $candidate, $headers, $tail - $headers)
+    [Array]::Copy($image, $pe, $candidate, $newPe, $headerEnd - $pe)
+    [Array]::Copy($image, $reloc, $candidate, $newReloc, $relocSize)
+    [Array]::Copy($image, $descriptor, $candidate, $newDescriptor, $image.Length - $descriptor)
+    [Array]::Copy($image, $split, $candidate, $headerTarget, $last - $split)
+    [Array]::Copy($image, $first, $candidate, $tail, $prefixEnd - $first)
+    foreach ($name in $names) {
+        $field = if ($name.Field -ge $descriptor) { $newDescriptor + $name.Field - $descriptor } else { $name.Field }
+        $rva = if ($name.Start -lt $split) { $tail - $bias + $name.Start - $first } else { $headerTarget + $name.Start - $split }
+        Write-U32 $candidate $field $rva
+    }
+    $candidate[0] = 0x4d
+    $candidate[1] = 0x5a
+    Write-U32 $candidate 0x3c $newPe
+    Write-U32 $candidate ($directories + 8 - $shift) $newDescriptor
+    Write-U32 $candidate ($directories + 40 - $shift) $newReloc
+    Write-U32 $candidate ($data.Header + 16 - $shift) ($length - $dataOffset)
+    Write-U32 $candidate ($optional + 8 - $shift) ($length - $dataOffset)
+    ,$candidate
+}
+
 $temporary = "$destination.$([Guid]::NewGuid().ToString('N')).tmp"
 try {
     [IO.File]::Copy($source, $temporary)
@@ -513,6 +601,10 @@ try {
         $initialized -= $padding
     }
     Write-U32 $output ($optional + 8) $initialized
+    if ($writableExtent -and $last.Name -ceq '.rdata') {
+        $candidate = Move-XpPeHeader $output $pe $headers $text $readOnly
+        if ($candidate) { $output = $candidate }
+    }
     [IO.File]::WriteAllBytes($temporary, $output)
     if ([IO.File]::Exists($destination)) {
         [IO.File]::Replace($temporary, $destination, [NullString]::Value)

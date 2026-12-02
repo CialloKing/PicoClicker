@@ -126,6 +126,9 @@ try {
             }
         }
         if ($experimental) {
+            if ($pe -match 'Symbol: GetDlgItemInt\b') {
+                throw "$($executable.Name) unexpectedly imports the XP Legacy interval parser."
+            }
             if ($pe -notmatch 'Symbol: CreateDialogIndirectParamA\b' -or
                 $pe -notmatch 'ResourceTableRVA: 0x0\b' -or $pe -notmatch 'ResourceTableSize: 0x0\b') {
                 throw "$($executable.Name) needs an embedded dialog template and an empty resource directory."
@@ -219,6 +222,7 @@ try {
             if (($imports -join ',') -ine 'KERNEL32.dll,USER32.dll' -or
                 (!$target.Compact -and $pe -notmatch 'Symbol: CreateWaitableTimerW\b') -or
                 ($target.Compact -and ($pe -notmatch 'Symbol: SetTimer\b' -or
+                    $pe -notmatch 'Symbol: GetDlgItemInt\b' -or
                     $pe -match 'Symbol: CreateWaitableTimerW\b|Symbol: SetWaitableTimer\b|Symbol: CancelWaitableTimer\b|Symbol: MsgWaitForMultipleObjectsEx\b|Symbol: PeekMessageA\b' -or
                     $pe -notmatch 'Symbol: DialogBoxIndirectParamA\b' -or
                     $pe -notmatch 'Symbol: KillTimer\b' -or $pe -notmatch 'Symbol: EndDialog\b' -or

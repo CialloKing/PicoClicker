@@ -106,6 +106,9 @@
 .Lon:          .asciz "On"
 .Lwait_error:
 .Ltimer_error: .asciz "Timer Err"
+#ifdef PICOCLICKER_XP
+.Lstop_text:   .asciz "Stop"
+#endif
 
 // Both callbacks index these flags from their IAT base; the cookie stays aligned.
 .Lbutton_flags:

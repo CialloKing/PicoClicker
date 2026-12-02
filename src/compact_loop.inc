@@ -74,7 +74,7 @@ __security_cookie:
 #include "compact_run_x64.inc"
 #endif
 
-#ifndef PICOCLICKER_WIDE_DIALOG
+#if !defined(PICOCLICKER_WIDE_DIALOG) && !defined(PICOCLICKER_XP)
 // The entry ends at ExitProcess. Use the padding before the CFG-aligned callback.
 .Lstop_label:  .asciz "Stop"
 #endif

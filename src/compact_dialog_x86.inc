@@ -1,5 +1,11 @@
 .intel_syntax noprefix
 
+#ifdef PICOCLICKER_XP
+// The timer IDs also select the two timer paths in the shared callback frame.
+.set .Lclick_timer_id, 2
+.set .Lrelease_timer_id, 3
+#endif
+
 .text
 #ifndef PICOCLICKER_XP
 .p2align 4
@@ -65,19 +71,18 @@
     ret 16
 #ifdef PICOCLICKER_XP
 .Lclick_timer_dispatch:
-    cmp dword ptr [esp + 12], 2
+    mov eax, dword ptr [esp + 12]
+    cmp eax, .Lclick_timer_id
     je .Lcheck_click_timer
-    cmp dword ptr [esp + 12], 1
+    cmp eax, .Lrelease_timer_id
     jne .Lignored
     cmp byte ptr [edx + .Lhotkey_down], 0
     je .Lhandled
-    mov al, 3
     jmp .Ldialog_enter
 .Lcheck_click_timer:
     // KillTimer leaves any WM_TIMER already in the queue.
     test byte ptr [edx + .Lgeneration], 1
     jz .Lhandled
-    mov al, 2
     jmp .Ldialog_enter
 #endif
 .Lhotkey:
@@ -115,7 +120,7 @@
 #ifdef PICOCLICKER_XP
     push 0
     push 20
-    push 1
+    push .Lrelease_timer_id
     push esi
     call_import SetTimer
     test eax, eax
@@ -154,12 +159,12 @@
     jmp .Lhandled
 #ifdef PICOCLICKER_XP
 .Ltimer_message_body:
-    cmp al, 2
+    cmp al, .Lclick_timer_id
     je .Lclick_timer
     push 0x70                      // VK_F1
     call_import GetAsyncKeyState
-    test ax, 0x8000
-    jnz .Ldialog_leave
+    test ah, ah                    // The sign bit of the returned SHORT means held.
+    js .Ldialog_leave
     mov byte ptr [edi + .Lhotkey_down], 0
     jmp .Ldialog_leave
 .Lclick_timer:
@@ -203,7 +208,7 @@
     inc dword ptr [edi + .Lgeneration]
     push edx
 #ifdef PICOCLICKER_XP
-    push 2
+    push .Lclick_timer_id
     push esi
     call_import KillTimer
 #else
@@ -273,7 +278,11 @@
     jmp .Ltoggle_label
 .Lshow_stop:
     push edx
+#ifdef PICOCLICKER_XP
+    load_status_text stop_text
+#else
     mov edx, offset .Lstop_label
+#endif
 .Ltoggle_label:
     push IDC_TOGGLE
     pop ecx
@@ -320,7 +329,7 @@
     inc eax
     push 0
     push eax
-    push 2
+    push .Lclick_timer_id
     push esi
     call_import SetTimer
     test eax, eax

@@ -64,10 +64,19 @@
 #ifdef PICOCLICKER_XP
 .Lclick_timer_dispatch:
     cmp dword ptr [esp + 12], 2
-    je .Lclick_timer
+    je .Lcheck_click_timer
     cmp dword ptr [esp + 12], 1
-    je .Lhotkey_timer
-    jmp .Lignored
+    jne .Lignored
+    cmp byte ptr [edx + .Lhotkey_down], 0
+    je .Lhandled
+    mov al, 3
+    jmp .Ldialog_enter
+.Lcheck_click_timer:
+    // KillTimer leaves any WM_TIMER already in the queue.
+    test byte ptr [edx + .Lgeneration], 1
+    jz .Lhandled
+    mov al, 2
+    jmp .Ldialog_enter
 #endif
 .Lhotkey:
     cmp dword ptr [esp + 12], ID_HOTKEY
@@ -89,6 +98,9 @@
     mov edi, edx
     cmp al, 1
     je .Ltoggle_message_body
+#ifdef PICOCLICKER_XP
+    ja .Ltimer_message_body
+#endif
 
     // WM_INITDIALOG reaches this path with EAX zero.
     push eax
@@ -105,7 +117,7 @@
     push esi
     call_import SetTimer
     test eax, eax
-    jz .Ltimer_busy
+    jz .Lhotkey_busy
 #endif
     push 0x70                      // VK_F1
 #ifdef PICOCLICKER_XP
@@ -116,14 +128,18 @@
     push ID_HOTKEY
     push esi
     call_import RegisterHotKey
+#ifdef PICOCLICKER_XP
+    test eax, eax
+    jz .Lhotkey_busy
+    load_status_text f1
+    jmp .Lsave_idle
+.Lhotkey_busy:
+    load_status_text busy
+#else
     load_status_text busy
     test eax, eax
     jz .Lsave_idle
     load_status_text f1
-#ifdef PICOCLICKER_XP
-    jmp .Lsave_idle
-.Ltimer_busy:
-    load_status_text busy
 #endif
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
@@ -135,51 +151,35 @@
     popad
     jmp .Lhandled
 #ifdef PICOCLICKER_XP
-.Lhotkey_timer:
-    cmp byte ptr [edx + .Lhotkey_down], 0
-    je .Lhandled
-    pushad
-    mov ebx, offset .Lkernel_iat
+.Ltimer_message_body:
+    cmp al, 2
+    je .Lclick_timer
     push 0x70                      // VK_F1
     call_import GetAsyncKeyState
     test ax, 0x8000
-    jnz .Lhotkey_timer_done
-    mov edx, offset _picoRunData
-    mov byte ptr [edx + .Lhotkey_down], 0
-.Lhotkey_timer_done:
-    popad
-    jmp .Lhandled
+    jnz .Ldialog_leave
+    mov byte ptr [edi + .Lhotkey_down], 0
+    jmp .Ldialog_leave
 .Lclick_timer:
-    pushad
-    mov esi, dword ptr [esp + 36]
-    mov ebx, offset .Lkernel_iat
-    mov edi, offset _picoRunData
     sub esp, 8
-    // KillTimer cannot remove a WM_TIMER already queued before Stop was clicked.
-    test byte ptr [edi + .Lgeneration], 1
-    jz .Lclick_timer_done
-    mov eax, esp
-    push eax
+    push esp
     call_import GetCursorPos
+    // Both APIs use the same POINT layout. WindowFromPoint pops it by value.
     test eax, eax
-    jz .Lclick_timer_done
-    mov eax, dword ptr [esp]
-    mov ecx, dword ptr [esp + 4]
-    push ecx
-    push eax
+    jz .Lcursor_failed
     call_import WindowFromPoint
     push 2                         // GA_ROOT
     push eax
     call_import GetAncestor
     cmp eax, esi
-    je .Lclick_timer_done
+    je .Ldialog_leave
     lea eax, [edi + .Lclick_pair]
     push .Linput_size
     push eax
     push 2
     call_import SendInput
     shr eax, 1
-    jnz .Lclick_timer_done
+    jnz .Ldialog_leave
     jnc .Lclick_timer_failed
     lea eax, [edi + .Lclick_pair + .Linput_size]
     push .Linput_size
@@ -189,10 +189,10 @@
 .Lclick_timer_failed:
     load_status_text click_error
     call .Lstop
-.Lclick_timer_done:
+    jmp .Ldialog_leave
+.Lcursor_failed:
     add esp, 8
-    popad
-    jmp .Lhandled
+    jmp .Ldialog_leave
 #endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
 .Lstop:

@@ -41,19 +41,7 @@
     push edx
     push ecx                       // All controls use built-in classes and inline text.
     call_import DialogBoxIndirectParamA
-    inc eax
-    jnz .Ldialog_exit              // DialogBoxIndirectParam returns -1 on failure.
-    load_status_text ui_error
-    push 0x10                      // MB_ICONERROR
-    .byte 0x68
-    .long DIALOG_TITLE
-    push edx
-    push eax                       // EAX is zero after incrementing the failure result.
-    call_import UI_API(MessageBox)
-    push 2
-    pop eax
-.Ldialog_exit:
-    dec eax
+    neg eax                        // EndDialog returns 0; dialog creation failure returns -1.
     push eax
     call_import ExitProcess
 #else

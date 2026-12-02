@@ -39,7 +39,9 @@
 #endif
     import GetAncestor, 8
     import GetCursorPos, 4
+#ifndef PICOCLICKER_XP
     import MessageBoxA, 16
+#endif
 #ifdef PICOCLICKER_XP
     import GetDlgItemInt, 16
 #endif
@@ -101,8 +103,7 @@
 #endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP
-// Share the failure text while keeping interval and hotkey feedback distinct.
-.Lui_error:
+// Share the timer and input failure text while keeping other feedback distinct.
 .Lclick_error:
 .Ltimer_error: .asciz "Err"
 .Linterval:    .asciz "1-60000"

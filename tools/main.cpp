@@ -1,7 +1,43 @@
 #include "dialog.h"
-#include "pe.h"
+#include "release.h"
 
 #include <iostream>
+#include <stdexcept>
+
+namespace
+{
+pico::Edition parseEdition(std::wstring_view name)
+{
+    if (name == L"standard")
+    {
+        return pico::Edition::standard;
+    }
+    if (name == L"lite")
+    {
+        return pico::Edition::lite;
+    }
+    if (name == L"experimental")
+    {
+        return pico::Edition::experimental;
+    }
+    if (name == L"xp-lite")
+    {
+        return pico::Edition::xpLite;
+    }
+    if (name == L"xp")
+    {
+        return pico::Edition::xpLegacy;
+    }
+    throw std::runtime_error("Unknown PE edition");
+}
+
+void usage(std::ostream& output)
+{
+    output << "Usage: PicoPE extract-dialog <raw|words|xp> <input.res> <output>\n"
+           << "       PicoPE compact-pe <standard|lite|experimental|xp> <linked.exe> <output.exe>\n"
+           << "       PicoPE verify <standard|lite|experimental|xp-lite|xp> <image.exe>\n";
+}
+}
 
 int wmain(int argc, wchar_t** argv)
 {
@@ -39,13 +75,27 @@ int wmain(int argc, wchar_t** argv)
             }
             return 0;
         }
-        std::cerr << "Usage: PicoClickerTools extract-dialog <raw|words|xp> <input.res> <output>\n"
-                  << "       PicoClickerTools compact-pe <standard|lite|experimental|xp> <linked.exe> <output.exe>\n";
+        if (argc == 4 && std::wstring_view(argv[1]) == L"verify")
+        {
+            const auto edition = parseEdition(argv[2]);
+            const bool xp = edition == pico::Edition::xpLite || edition == pico::Edition::xpLegacy;
+            const auto image = pico::readFile(argv[3]);
+            const pico::Pe pe(image);
+            pico::verifyReleaseImage(pe, edition, !xp && pe.plus, true);
+            std::cout << "Verified " << pico::utf8(argv[3]) << " (" << image.size() << " bytes)\n";
+            return 0;
+        }
+        if (argc == 2 && std::wstring_view(argv[1]) == L"--help")
+        {
+            usage(std::cout);
+            return 0;
+        }
+        usage(std::cerr);
         return 1;
     }
     catch (const std::exception& error)
     {
-        std::cerr << "PicoClickerTools: " << error.what() << '\n';
+        std::cerr << "PicoPE: " << error.what() << '\n';
         return 1;
     }
 }

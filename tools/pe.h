@@ -68,6 +68,14 @@ struct Section
     }
 };
 
+struct MappedBytes
+{
+    ByteView file;
+    Offset size;
+
+    Offset read(Offset offset, Offset width) const;
+};
+
 struct Pe
 {
     explicit Pe(ByteView image);
@@ -79,6 +87,7 @@ struct Pe
         return plus ? 8 : 4;
     }
     Offset pointer(Offset offset) const;
+    MappedBytes mappedBytes(Offset rva) const;
     ByteView rvaBytes(Offset rva) const;
 
     ByteView image;

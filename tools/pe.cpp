@@ -1,5 +1,7 @@
 #include "pe.h"
 
+#include <algorithm>
+
 namespace pico
 {
 Pe::Pe(ByteView input) : image(input)
@@ -66,21 +68,55 @@ Offset Pe::pointer(Offset offset) const
     return u32(image, offset);
 }
 
-ByteView Pe::rvaBytes(Offset rva) const
+Offset MappedBytes::read(Offset offset, Offset width) const
 {
-    if (rva < headers)
+    require(width <= 8 && contains(size, offset, width), "PE read exceeds the mapped image");
+    if (contains(file.size(), offset, width))
     {
-        return slice(image, rva, headers - rva);
+        if (width == 8)
+        {
+            return u64(file, offset);
+        }
+        if (width == 4)
+        {
+            return u32(file, offset);
+        }
+    }
+    // A thunk or descriptor can end in loader-supplied zeros past the disk bytes.
+    Offset value = 0;
+    for (Offset index = 0; index < width && offset + index < file.size(); ++index)
+    {
+        value |= static_cast<Offset>(file[static_cast<std::size_t>(offset + index)]) << (8 * index);
+    }
+    return value;
+}
+
+MappedBytes Pe::mappedBytes(Offset rva) const
+{
+    const auto alignment = u32(image, optional + 32);
+    const auto headerExtent = alignment != 0 ? alignUp(headers, alignment) : headers;
+    if (rva < headerExtent)
+    {
+        const auto file = rva < headers ? slice(image, rva, headers - rva) : ByteView{};
+        return {file, headerExtent - rva};
     }
     for (const auto& section : sections)
     {
-        if (rva >= section.rva && rva - section.rva < section.rawSize)
+        const auto extent = (std::max)(section.rawSize, section.size);
+        if (rva >= section.rva && rva - section.rva < extent)
         {
-            const auto offset = section.fileOffset(rva);
-            return slice(image, offset, section.rawEnd() - offset);
+            const auto displacement = rva - section.rva;
+            const auto file = displacement < section.rawSize ?
+                slice(image, section.offset + displacement, section.rawSize - displacement) : ByteView{};
+            return {file, extent - displacement};
         }
     }
     return {};
+}
+
+ByteView Pe::rvaBytes(Offset rva) const
+{
+    return mappedBytes(rva).file;
 }
 
 std::vector<RelocationBlock> relocationBlocks(ByteView image, Offset start, Offset size)

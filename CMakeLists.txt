@@ -5,7 +5,9 @@ if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "PicoClicker requires the Windows SDK and an MSVC-compatible compiler.")
 endif()
 
-add_executable(PicoClickerTools EXCLUDE_FROM_ALL tools/main.cpp tools/io.cpp tools/dialog.cpp)
+add_executable(PicoClickerTools EXCLUDE_FROM_ALL
+    tools/main.cpp tools/io.cpp tools/dialog.cpp tools/pe.cpp tools/compact.cpp
+)
 set_target_properties(PicoClickerTools PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED YES

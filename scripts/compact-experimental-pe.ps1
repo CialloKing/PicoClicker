@@ -78,7 +78,10 @@ function Get-ImportNames([byte[]] $image, [int] $directories, $readOnly, [int] $
 }
 
 function Get-ImportTailLayout($names, [int] $first, $text, $readOnly, [int] $textSize) {
-    $cut = [Math]::Max($names[$first].Start, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
+    $cut = $names[$first].Start
+    if ($first -gt 0) {
+        $cut = [Math]::Max($cut, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
+    }
     $size = $cut - $readOnly.Rva
     $rawSize = [int]([Math]::Ceiling($size / 512.0) * 512)
     [pscustomobject]@{
@@ -120,9 +123,11 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
         $minimumDirectories--
     }
 
+    # The XP image can move every name when the IAT and the other directories are outside the tail.
+    $minimumFirst = if ($requiredDirectories -eq 6) { 0 } else { 1 }
     $first = $names.Count - 1
     $capacity = $headers - $headerUsed + $table - $minimumTable
-    for (; $first -gt 0; $first--) {
+    for (; $first -ge $minimumFirst; $first--) {
         $start = $names[$first].Start
         # Preserve the Hint/Name word alignment, including a shared preceding terminator.
         if ($end - $start + ($start -band 1) -gt $capacity) { break }
@@ -136,7 +141,7 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     # before the header batch. Compare final section order and size both ways.
     $codeFirst = $first
     $candidateEnd = 0
-    for ($index = $first - 1; $index -gt 0; $index--) {
+    for ($index = $first - 1; $index -ge $minimumFirst; $index--) {
         $candidateStart = $names[$index].Start
         $candidateEnd = [Math]::Max($candidateEnd, $names[$index].End)
         $candidateOffset = $text.Size + (($candidateStart -bxor $text.Size) -band 1)

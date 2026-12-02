@@ -40,7 +40,8 @@
     dec eax
     jz .Lcommand
 #ifdef PICOCLICKER_XP
-    sub eax, 2                     // WM_TIMER is two past WM_COMMAND.
+    dec eax                        // WM_TIMER is two past WM_COMMAND.
+    dec eax
     jz .Lclick_timer_dispatch
 #endif
 .Lignored:
@@ -75,11 +76,19 @@
     je .Ltoggle_message
     ja .Lignored
     // The active click pair continues to use the selection captured at start.
+#ifdef PICOCLICKER_XP
+    mov dword ptr [edx + .Lxp_button], eax
+#else
     mov byte ptr [edx + .Lselected_button], al
 #endif
+#endif
 .Lhandled:
+#ifdef PICOCLICKER_XP
+    mov al, 1                      // Only WM_INITDIALOG needs exactly TRUE, and its EAX was zero.
+#else
     push 1
     pop eax
+#endif
 .Ldialog_return:
     ret 16
 #ifdef PICOCLICKER_XP
@@ -126,7 +135,7 @@
     push esi
     call_import UI_API(SendDlgItemMessage)
 #ifdef PICOCLICKER_XP
-    push 0
+    push eax                       // BM_SETCHECK always returns zero.
     push 20
     push .Lrelease_timer_id
     push esi
@@ -153,16 +162,20 @@
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
     call .Lstatus
+#ifdef PICOCLICKER_XP
+    // Let initialization fall through so the callback can branch back to .Lhandled with rel8.
+.Ldialog_leave:
+    popad
+    jmp .Lhandled
+.Ltoggle_message_body:
+    call .Ltoggle
+    jmp .Ldialog_leave
+#else
     jmp .Ldialog_leave
 .Ltoggle_message_body:
     call .Ltoggle
 .Ldialog_leave:
     popad
-#ifdef PICOCLICKER_XP
-    push 1
-    pop eax
-    ret 16
-#else
     jmp .Lhandled
 #endif
 #ifdef PICOCLICKER_XP
@@ -207,7 +220,9 @@
     call .Lstop
     jmp .Ldialog_leave
 .Lcursor_failed:
-    add esp, 8
+    // Discard the unused POINT through a volatile register.
+    pop ecx
+    pop ecx
     jmp .Ldialog_leave
 #endif
 // The helpers share ESI (HWND), EDI (state) and EBX (IAT).
@@ -446,7 +461,11 @@
     mov al, 8                      // MOUSEEVENTF_RIGHTDOWN
 .Lsave_button:
 #else
+#ifdef PICOCLICKER_XP
+    mov eax, dword ptr [edi + .Lxp_button]
+#else
     movzx eax, byte ptr [edi + .Lselected_button]
+#endif
     load_button_flags
 #endif
     mov dword ptr [edi + .Lclick_pair + .Lmouse_flags], eax

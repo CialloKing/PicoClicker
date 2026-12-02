@@ -6,6 +6,7 @@
 .set .Lgeneration, 0
 .set .Lxp_flags, .Lgeneration      // XP uses window timers and needs only two state bits.
 .set .Ltimer, 4
+.set .Lxp_button, .Ltimer          // XP uses fixed timer IDs, so this slot can hold a DWORD.
 .set .Lidle_status, 8
 .set .Lclick_pair, 12
 .set .Lmouse_flags, 16

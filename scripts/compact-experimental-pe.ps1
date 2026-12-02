@@ -80,7 +80,10 @@ function Get-ImportNames([byte[]] $image, [int] $directories, $readOnly, [int] $
 }
 
 function Get-ImportTailLayout($names, [int] $first, $text, $readOnly, [int] $textSize) {
-    $cut = [Math]::Max($names[$first].Start, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
+    $cut = $names[$first].Start
+    if ($first -gt 0) {
+        $cut = [Math]::Max($cut, ($names[0..($first - 1)].End | Measure-Object -Maximum).Maximum)
+    }
     $size = $cut - $readOnly.Rva
     $rawSize = [int]([Math]::Ceiling($size / 512.0) * 512)
     [pscustomobject]@{
@@ -99,8 +102,13 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     $table = $text.Header
     $headerEnd = $sections[-1].Header + 40
     $headerUsed = $headerEnd
-    if ($relocRva -eq $headerEnd) {
-        $headerUsed += $relocSize
+    if (!$relocSize) { return 0 }
+    if ($relocRva -lt $headers) {
+        if ($relocRva -eq $headerEnd) {
+            $headerUsed += $relocSize
+        } elseif ($relocRva + $relocSize -gt $optional - 24) {
+            return 0
+        }
     } elseif ($relocRva -lt $text.Rva -or $relocRva + $relocSize -gt $text.Rva + $text.Size) {
         return 0
     }
@@ -134,10 +142,10 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     $layout = Get-ImportTailLayout $names $first $text $readOnly $text.Size
 
     # If .text has padding left after relocations, it can hold the names just
-    # before the header batch. Compare final section order and size both ways.
+    # before the header batch, including the entire name table if it fits.
     $codeFirst = $first
     $candidateEnd = 0
-    for ($index = $first - 1; $index -gt 0; $index--) {
+    for ($index = $first - 1; $index -ge 0; $index--) {
         $candidateStart = $names[$index].Start
         $candidateEnd = [Math]::Max($candidateEnd, $names[$index].End)
         $candidateOffset = $text.Size + (($candidateStart -bxor $text.Size) -band 1)
@@ -379,6 +387,8 @@ try {
     $relocSize = [BitConverter]::ToUInt32($image, $reloc + 4)
     $copyStart = [int]([Math]::Ceiling($text.Size / 4.0) * 4)
     $codeEnd = $copyStart + $relocSize
+    $dosReserved = 28
+    $dosStubStart = 48
     $placements = @('keep')
     if ($relocSize -and $relocRva -gt $readOnly.Rva -and
         $relocRva + $relocSize -eq $readOnly.Rva + $readOnly.Size) {
@@ -386,6 +396,14 @@ try {
         $readOnlyRawSize = [int]([Math]::Ceiling($readOnlyEnd / 512.0) * 512)
         if ($codeEnd -le $text.RawSize) {
             $placements += 'code'
+        }
+        # The XP stub has no DOS relocations and starts at 0x30. Its reserved
+        # header words can hold PE relocations without changing the DOS code.
+        if ($writableExtent -and $relocSize -le $dosStubStart - $dosReserved -and
+            [BitConverter]::ToUInt16($image, 6) -eq 0 -and
+            [BitConverter]::ToUInt16($image, 8) -eq $dosStubStart / 16 -and
+            !($image[$dosReserved..($dosStubStart - 1)] -ne 0)) {
+            $placements += 'dos'
         }
 
         $directoryCount = 16
@@ -432,6 +450,8 @@ try {
                 [BitConverter]::GetBytes([uint16]($newTable - $optional)).CopyTo($image, $pe + 20)
                 Write-U32 $image ($directories - 4) $directoryCount
                 $destinationOffset = $destinationRva = $headerEnd
+            } elseif ($placement -ceq 'dos') {
+                $destinationOffset = $destinationRva = $dosReserved
             } else {
                 $destinationOffset = $text.Offset + $copyStart
                 $destinationRva = $text.Rva + $copyStart

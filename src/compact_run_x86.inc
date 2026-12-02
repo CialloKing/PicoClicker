@@ -14,8 +14,10 @@
 .set .Lhotkey_down, 70
 
 // The dialog manager calls this address, which the assembly builds from its RVA.
+#ifndef PICOCLICKER_XP
 .section .gfids$y,"dr"
 .symidx "_DialogProc@16"
+#endif
 
 .text
 .globl "_PicoClickerEntry@0"
@@ -28,15 +30,14 @@
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
-.Linitialize:
     lea edx, [ebp + .Ldialog_template@IMGREL]
     lea esi, [ebp + .Ldialog_encoding@IMGREL]
     mov edi, edx
     decode_dialog
     lea eax, [ebp + "_DialogProc@16"@IMGREL]
-    push 0
+    push ecx                       // The decoder exhausted its word counter.
     push eax
-    push 0
+    push ecx
     push edx
     push ebp
     call_import DialogBoxIndirectParamA

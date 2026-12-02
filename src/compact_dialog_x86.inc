@@ -1,7 +1,9 @@
 .intel_syntax noprefix
 
 .text
+#ifndef PICOCLICKER_XP
 .p2align 4
+#endif
 .globl "_DialogProc@16"
 .def "_DialogProc@16"
     .scl 2
@@ -290,6 +292,14 @@
     call_import UI_API(SendDlgItemMessage)
     ret
 
+#ifdef PICOCLICKER_XP
+.Ltimer_failed:
+    load_status_text timer_error
+    jmp .Lstatus
+.Lbad_interval:
+    load_status_text interval
+    jmp .Lstatus
+#endif
 .Ltoggle:
     test byte ptr [edi + .Lgeneration], 1
     jz .Lread_interval
@@ -308,7 +318,13 @@
     cmp eax, 59999
     ja .Lbad_interval
     inc eax
-    xchg eax, ebp
+    push 0
+    push eax
+    push 2
+    push esi
+    call_import SetTimer
+    test eax, eax
+    jz .Ltimer_failed
 #else
     sub esp, .Ledit_space + 4
     // Keep the edit text on the protected frame and the parsed period in EBP.
@@ -341,17 +357,6 @@
     ja .Lbad_interval
     inc eax
     xchg eax, ebp
-#endif
-#ifdef PICOCLICKER_XP
-    push 0
-    push ebp
-    push 2
-    push esi
-    call_import SetTimer
-    test eax, eax
-    jz .Ltimer_failed
-    jmp .Ltimer_started
-#else
     mov eax, dword ptr [edi + .Ltimer]
     test eax, eax
     jne .Lstart_timer
@@ -360,12 +365,9 @@
     push eax                       // Reuse the zero handle for both optional arguments.
     push eax
     call_import UI_API(CreateWaitableTimerEx)
-#endif
-#ifndef PICOCLICKER_XP
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax
     jnz .Lstart_timer
-#endif
 
     // Keep parse and timer failures beside the shared status and cookie check.
 .Ltimer_failed:
@@ -376,15 +378,10 @@
 .Ltoggle_status:
     call .Lstatus
 .Ltoggle_return:
-#ifndef PICOCLICKER_XP
     mov ecx, dword ptr [esp + .Ledit_space]
     xor ecx, esp
     call .Lcheck_cookie
     add esp, .Ledit_space + 4
-#else
-    ret
-#endif
-#ifndef PICOCLICKER_XP
     ret
 .Lstart_timer:
     imul eax, ebp, -10000          // A negative due time is relative.
@@ -404,7 +401,6 @@
     test eax, eax
     jz .Ltimer_failed
 #endif
-.Ltimer_started:
 
 #ifdef PICOCLICKER_WIDE_DIALOG
     push IDC_MIDDLE
@@ -432,8 +428,12 @@
     mov dword ptr [edi + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
     inc dword ptr [edi + .Lgeneration]
     load_status_text on
+#ifdef PICOCLICKER_XP
+    jmp .Lshow_stop
+#else
     call .Lshow_stop
     jmp .Ltoggle_return
+#endif
 
 
 .att_syntax prefix

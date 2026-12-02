@@ -51,11 +51,11 @@ $firstEscape = if ($PackControlStyles) { 249 } else { 253 }
 $encoded = [Collections.Generic.List[byte]]::new()
 for ($offset = $start; $offset -lt $end; $offset += 2) {
     $word = [BitConverter]::ToUInt16($bytes, $offset)
-    if ($PackControlStyles -and $word -ge 0x5000 -and $word -le 0x5003 -and
+    if ($PackControlStyles -and $word -in 0x5000, 0x5081, 0x5002, 0x5003 -and
         $offset + 4 -lt $end -and [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset + 2) -and !$terminators.Contains($offset + 4)) {
-        # WS_CHILD | WS_VISIBLE plus an empty extended style occupies one byte.
-        $encoded.Add(249 + $word - 0x5000)
+        # Use the otherwise idle style slot for the Tab-stop interval edit.
+        $encoded.Add(249 + ($word -band 3))
         $offset += 4
     } elseif ($word -eq 0 -and $offset + 2 -lt $end -and [BitConverter]::ToUInt16($bytes, $offset + 2) -eq 0 -and
         !$terminators.Contains($offset) -and !$terminators.Contains($offset + 2)) {

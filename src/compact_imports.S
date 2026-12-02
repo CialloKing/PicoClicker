@@ -200,6 +200,10 @@ HINT_SECTION
     je .Lzero_pair\@
     // 249..252 encode the common style high word and two zero words.
     sub al, 249
+    cmp al, 1
+    jne .Lstyle_high\@
+    or al, 0x80                    // The interval edit uses WS_TABSTOP.
+.Lstyle_high\@:
     mov ah, 0x50
     stosw
     dec ecx

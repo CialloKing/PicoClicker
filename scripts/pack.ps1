@@ -261,7 +261,7 @@ try {
         $notes += @('', '现代 PicoClicker-Experimental 构建采用实验性 PE 布局。需要兼容常规 PE 工具或其他 Windows 版本时，请选用普通版或 Lite。')
     }
     if ($IncludeLegacy) {
-        $notes += @('', 'XP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 以普通 WM_TIMER 处理连点，实际间隔受系统定时器分辨率和消息队列调度影响。XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。为减小体积，XP Legacy 不启用 CFG 和栈 Cookie，也不含 Load Config。XP SP3 x86 虚拟机或实体机运行测试尚未完成。')
+        $notes += @('', 'XP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 以普通 WM_TIMER 处理连点，实际间隔受系统定时器分辨率和消息队列调度影响。XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。为减小体积，XP Legacy 不启用 CFG 和栈 Cookie，也不含 Load Config。')
     }
     if ($report) {
         $notes += @('', $report)

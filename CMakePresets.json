@@ -24,6 +24,8 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang-cl",
         "CMAKE_C_COMPILER_TARGET": "i686-pc-windows-msvc",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER_TARGET": "i686-pc-windows-msvc",
         "CMAKE_LINKER_TYPE": "LLD"
       }
     },
@@ -34,6 +36,8 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang-cl",
         "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER_TARGET": "x86_64-pc-windows-msvc",
         "CMAKE_LINKER_TYPE": "LLD"
       }
     },

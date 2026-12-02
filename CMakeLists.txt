@@ -1,9 +1,19 @@
 cmake_minimum_required(VERSION 3.29)
-project(PicoClicker VERSION 0.4.37 LANGUAGES C RC)
+project(PicoClicker VERSION 0.4.37 LANGUAGES C CXX RC)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "PicoClicker requires the Windows SDK and an MSVC-compatible compiler.")
 endif()
+
+add_executable(PicoClickerTools EXCLUDE_FROM_ALL tools/main.cpp tools/io.cpp tools/dialog.cpp)
+set_target_properties(PicoClickerTools PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED YES
+    CXX_EXTENSIONS NO
+    MSVC_RUNTIME_LIBRARY MultiThreaded
+)
+target_compile_options(PicoClickerTools PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(PicoClickerTools PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 set_property(SOURCE src/clicker.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.manifest")
 set(compile_options /W4 /WX /utf-8 /GS /guard:cf)
@@ -199,10 +209,8 @@ if(PICOCLICKER_LEGACY)
         COMMAND "${CMAKE_RC_COMPILER}" /nologo /dPICOCLICKER_LITE /dPICOCLICKER_ASCII
             /dPICOCLICKER_LEGACY /dPICOCLICKER_LEGACY_EXPERIMENTAL /dPICOCLICKER_DIALOG_ONLY
             /fo "${xp_dialog_resource}" "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.rc"
-        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
-            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1"
-            -Resource "${xp_dialog_resource}" -OutputFile "${xp_dialog_template}" -EncodeWords -PackControlStyles
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1" src/clicker.rc src/resource.h
+        COMMAND "$<TARGET_FILE:PicoClickerTools>" extract-dialog xp "${xp_dialog_resource}" "${xp_dialog_template}"
+        DEPENDS PicoClickerTools src/clicker.rc src/resource.h
         VERBATIM
     )
     set(xp_import_object "${experimental_dir}/PicoClicker-XP-LegacyAsm.obj")
@@ -349,16 +357,14 @@ if(TARGET PicoClickerExperimentalImage)
     target_link_options(PicoClickerExperimentalImage PRIVATE /GUARD:CF,NOLONGJMP /MAP)
     set(dialog_resource "${experimental_dir}/PicoClicker-ExperimentalDialog.res")
     set(dialog_template "${experimental_dir}/PicoClicker-ExperimentalDialog.inc")
-    set(dialog_extractor "${CMAKE_CURRENT_SOURCE_DIR}/scripts/extract-dialog.ps1")
     add_custom_command(
         OUTPUT "${dialog_template}"
         BYPRODUCTS "${dialog_resource}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${experimental_dir}"
         COMMAND "${CMAKE_RC_COMPILER}" /nologo /dPICOCLICKER_LITE /dPICOCLICKER_ASCII /dPICOCLICKER_DIALOG_ONLY
             /fo "${dialog_resource}" "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.rc"
-        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File "${dialog_extractor}"
-            -Resource "${dialog_resource}" -OutputFile "${dialog_template}" -EncodeWords
-        DEPENDS "${dialog_extractor}" src/clicker.rc src/resource.h
+        COMMAND "$<TARGET_FILE:PicoClickerTools>" extract-dialog words "${dialog_resource}" "${dialog_template}"
+        DEPENDS PicoClickerTools src/clicker.rc src/resource.h
         VERBATIM
     )
     set(import_source "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S")

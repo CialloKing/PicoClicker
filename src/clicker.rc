@@ -15,12 +15,19 @@
 #endif
 
 IDD_MAIN DIALOG 0, 0, 174, 83 + HOTKEY_ROW_HEIGHT
+#ifdef PICOCLICKER_LEGACY_EXPERIMENTAL
+// The compact XP dialog omits the font record and uses the system font.
+STYLE DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+#else
 STYLE DS_CENTER | DS_SETFONT | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
+#endif
 CAPTION "PicoClicker"
+#ifndef PICOCLICKER_LEGACY_EXPERIMENTAL
 #ifdef PICOCLICKER_LEGACY
 FONT 8, "MS Shell Dlg"
 #else
 FONT 9, "Segoe UI"
+#endif
 #endif
 BEGIN
     LTEXT PICO_TEXT("间隔 (ms)", "ms"), -1, 7, 9, 59, 11

@@ -292,6 +292,13 @@ function Move-XpImportDescriptors([byte[]] $image, [int] $optional, [int] $direc
     $descriptors = $image[$offset..($offset + $liveSize - 1)]
     $length = $readOnly.Size - $fullSize
     [Array]::Copy($image, $offset + $fullSize, $image, $offset, $length)
+    # After all names move out of .rdata, the final IAT terminator can also
+    # be the first descriptor's zero OriginalFirstThunk.
+    if ($iatSize -ge 4 -and $length -ge 4 -and
+        $start + $length -eq $iatRva - $fullSize + $iatSize -and
+        ![BitConverter]::ToUInt32($image, $offset + $length - 4)) {
+        $length -= 4
+    }
     [Array]::Copy($descriptors, 0, $image, $offset + $length, $liveSize)
     # The loader zero-fills the null descriptor and trailing zero bytes in the last thunk RVA.
     $size = $length + $liveSize

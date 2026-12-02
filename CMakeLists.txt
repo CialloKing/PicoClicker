@@ -7,6 +7,7 @@ endif()
 
 add_executable(PicoClickerTools EXCLUDE_FROM_ALL
     tools/main.cpp tools/io.cpp tools/dialog.cpp tools/pe.cpp tools/compact.cpp
+    tools/experimental.cpp tools/xp.cpp
 )
 set_target_properties(PicoClickerTools PROPERTIES
     CXX_STANDARD 20
@@ -92,11 +93,8 @@ if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_LINKER_TYPE STREQUAL "LLD" AND
         list(APPEND loader_cookie_targets PicoClicker)
         list(APPEND compact_import_targets PicoClicker)
     endif()
-    find_program(PICOCLICKER_POWERSHELL NAMES pwsh powershell)
-    if(PICOCLICKER_POWERSHELL)
-        list(APPEND lite_targets PicoClickerExperimentalImage)
-        list(APPEND loader_cookie_targets PicoClickerExperimentalImage)
-    endif()
+    list(APPEND lite_targets PicoClickerExperimentalImage)
+    list(APPEND loader_cookie_targets PicoClickerExperimentalImage)
 elseif(PICOCLICKER_STANDARD_LOADER_COOKIE)
     message(FATAL_ERROR "The standard loader cookie option requires x86 or x64 clang-cl and LLD.")
 endif()
@@ -168,9 +166,8 @@ if(PICOCLICKER_LEGACY)
         target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
     endforeach()
 
-    if(NOT PICOCLICKER_POWERSHELL OR NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR
-        NOT CMAKE_LINKER_TYPE STREQUAL "LLD")
-        message(FATAL_ERROR "The XP Legacy compact image requires clang-cl, LLD and PowerShell.")
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_LINKER_TYPE STREQUAL "LLD")
+        message(FATAL_ERROR "The XP Legacy compact image requires clang-cl and LLD.")
     endif()
 
     add_executable(PicoClickerXPLegacyImage WIN32 src/clicker.c)
@@ -233,11 +230,9 @@ if(PICOCLICKER_LEGACY)
     set(xp_legacy_exe "${experimental_dir}/PicoClicker-XP-Legacy.exe")
     add_custom_command(
         OUTPUT "${xp_legacy_exe}"
-        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File
-            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compact-experimental-pe.ps1"
-            -Executable "$<TARGET_FILE:PicoClickerXPLegacyImage>" -OutputFile "${xp_legacy_exe}"
-            -AllowWritableConstants -NoStackCookie
-        DEPENDS PicoClickerXPLegacyImage scripts/compact-experimental-pe.ps1 scripts/compact-pe.ps1
+        COMMAND "$<TARGET_FILE:PicoClickerTools>" compact-pe xp
+            "$<TARGET_FILE:PicoClickerXPLegacyImage>" "${xp_legacy_exe}"
+        DEPENDS PicoClickerXPLegacyImage PicoClickerTools
         COMMENT "Packing the XP Legacy compact PE"
         VERBATIM
     )
@@ -385,12 +380,11 @@ if(TARGET PicoClickerExperimentalImage)
     target_link_options(PicoClickerExperimentalImage PRIVATE /INCLUDE:PicoImportDescriptors)
 
     set(experimental_exe "${experimental_dir}/PicoClicker-Experimental.exe")
-    set(experimental_packer "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compact-experimental-pe.ps1")
     add_custom_command(
         OUTPUT "${experimental_exe}"
-        COMMAND "${PICOCLICKER_POWERSHELL}" -NoProfile -NonInteractive -File "${experimental_packer}"
-            -Executable "$<TARGET_FILE:PicoClickerExperimentalImage>" -OutputFile "${experimental_exe}"
-        DEPENDS PicoClickerExperimentalImage "${experimental_packer}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compact-pe.ps1"
+        COMMAND "$<TARGET_FILE:PicoClickerTools>" compact-pe experimental
+            "$<TARGET_FILE:PicoClickerExperimentalImage>" "${experimental_exe}"
+        DEPENDS PicoClickerExperimentalImage PicoClickerTools
         COMMENT "Packing the experimental PicoClicker PE"
         VERBATIM
     )

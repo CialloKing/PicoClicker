@@ -20,14 +20,27 @@ int wmain(int argc, wchar_t** argv)
         if (argc == 5 && std::wstring_view(argv[1]) == L"compact-pe")
         {
             const std::wstring_view mode(argv[2]);
-            pico::require(mode == L"standard" || mode == L"lite", "Expected PE mode standard or lite");
+            const bool experimental = mode == L"experimental" || mode == L"xp";
+            pico::require(mode == L"standard" || mode == L"lite" || experimental,
+                "Expected PE mode standard, lite, experimental or xp");
+            const pico::fs::path input(argv[3]);
+            const pico::fs::path destination(argv[4]);
+            pico::require(!experimental || !pico::fs::exists(destination) ||
+                !pico::fs::equivalent(input, destination), "The experimental PE needs a separate output file");
             const auto image = pico::readFile(argv[3]);
-            const auto output = pico::compactPe(image, mode == L"lite");
-            pico::writeFile(argv[4], output ? pico::ByteView(*output) : pico::ByteView(image));
+            if (experimental)
+            {
+                pico::writeFile(destination, pico::compactExperimentalPe(image, mode == L"xp"));
+            }
+            else
+            {
+                const auto output = pico::compactPe(image, mode == L"lite");
+                pico::writeFile(destination, output ? pico::ByteView(*output) : pico::ByteView(image));
+            }
             return 0;
         }
         std::cerr << "Usage: PicoClickerTools extract-dialog <raw|words|xp> <input.res> <output>\n"
-                  << "       PicoClickerTools compact-pe <standard|lite> <linked.exe> <output.exe>\n";
+                  << "       PicoClickerTools compact-pe <standard|lite|experimental|xp> <linked.exe> <output.exe>\n";
         return 1;
     }
     catch (const std::exception& error)

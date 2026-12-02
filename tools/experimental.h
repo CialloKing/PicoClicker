@@ -1,0 +1,17 @@
+#pragma once
+
+#include "pe.h"
+
+namespace pico
+{
+struct ImportName
+{
+    Offset field;
+    Offset start;
+    Offset end;
+};
+
+std::optional<Offset> codeOrHeaderRelocationOffset(const Pe& pe, const Section& text);
+Offset moveXpImportDescriptors(Bytes& image, const Pe& pe, const Section& text, Section& data);
+std::optional<Bytes> moveXpPeHeader(const Bytes& image, const Pe& pe, const Section& text, const Section& data);
+}

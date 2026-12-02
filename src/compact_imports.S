@@ -36,8 +36,8 @@
 .Luser_iat:
 #ifndef PICOCLICKER_XP
     import DispatchMessageA, 4
-#endif
     import GetAncestor, 8
+#endif
     import GetCursorPos, 4
 #ifndef PICOCLICKER_XP
     import MessageBoxA, 16
@@ -71,6 +71,8 @@
     import WindowFromPoint, 8
 #else
     import WindowFromPoint, 8
+    // The packed DOS prefix puts this name at RVA 2, so its last thunk needs one byte.
+    import GetAncestor, 8
 #endif
     end_iat
 

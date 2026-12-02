@@ -340,12 +340,9 @@ function Move-XpPeHeader([byte[]] $image, [int] $pe, [int] $headers, $text, $dat
         if ($index -notin 1, 5, 12 -and [BitConverter]::ToUInt64($image, $directories + 8 * $index)) { return }
     }
 
-    # The loader uses e_lfanew at 0x3c. At this PE offset it also occupies
-    # PE32 BaseOfData, which is informational. The RVA layout stays unchanged.
+    # e_lfanew overlaps BaseOfData at PE offset 12 or BaseOfCode at offset 16.
+    # Both fields are informational. The RVA layout stays unchanged.
     $newPe = 12
-    $shift = $pe - $newPe
-    $newReloc = $headerEnd - $shift
-    $nameStart = $newReloc + $relocSize
     # Page-aligned images zero-fill the rest of the header page. The two live
     # descriptors occupy disk bytes, and the null one begins at SizeOfHeaders.
     $newDescriptor = $headers - 40
@@ -361,12 +358,30 @@ function Move-XpPeHeader([byte[]] $image, [int] $pe, [int] $headers, $text, $dat
         if ($end -le $string) { return }
         [pscustomobject]@{ Field = $field; Start = $rva; End = $end + 1 }
     }) | Sort-Object Start
-    if (!$names -or $nameStart -ge $newDescriptor) { return }
+    if (!$names) { return }
 
     # Keep overlapping name hints intact. A small prefix can move to the
     # bytes freed by the descriptors if the rest fits after the new headers.
     $first = $names[0].Start
     $last = ($names.End | Measure-Object -Maximum).Maximum
+    $nameStart = $headerEnd - ($pe - $newPe) + $relocSize
+    if ($nameStart -ge $newDescriptor) { return }
+    $dosName = $null
+    if ($nameStart + ($first -band 1) + $last - $first -gt $newDescriptor -and $names.Count -gt 1) {
+        $name = $names[0]
+        $next = $names[1].Start
+        if ($name.Field -lt $descriptor -and $name.End - $name.Start -le 14 -and
+            $nameStart + 4 + ($next -band 1) + $last - $next -le $newDescriptor) {
+            # At offset 16, the DOS prefix after MZ can hold a short Hint/Name record.
+            $newPe = 16
+            $nameStart += 4
+            $dosName = $name
+            $names = $names[1..($names.Count - 1)]
+            $first = $next
+        }
+    }
+    $shift = $pe - $newPe
+    $newReloc = $nameStart - $relocSize
     $split = $first
     $prefixEnd = $first
     foreach ($name in $names) {
@@ -386,6 +401,10 @@ function Move-XpPeHeader([byte[]] $image, [int] $pe, [int] $headers, $text, $dat
     [Array]::Copy($image, $descriptor, $candidate, $newDescriptor, $image.Length - $descriptor)
     [Array]::Copy($image, $split, $candidate, $headerTarget, $last - $split)
     [Array]::Copy($image, $first, $candidate, $tail, $prefixEnd - $first)
+    if ($dosName) {
+        [Array]::Copy($image, $dosName.Start + 2, $candidate, 4, $dosName.End - $dosName.Start - 2)
+        Write-U32 $candidate $dosName.Field 2
+    }
     foreach ($name in $names) {
         $field = if ($name.Field -ge $descriptor) { $newDescriptor + $name.Field - $descriptor } else { $name.Field }
         $rva = if ($name.Start -lt $split) { $tail - $bias + $name.Start - $first } else { $headerTarget + $name.Start - $split }
@@ -393,6 +412,12 @@ function Move-XpPeHeader([byte[]] $image, [int] $pe, [int] $headers, $text, $dat
     }
     $candidate[0] = 0x4d
     $candidate[1] = 0x5a
+    if ($length -eq $tail) {
+        # The writable section's virtual extent covers the final IAT zeros,
+        # including the high bytes of the last name RVA and the null thunk.
+        while ($length -gt $tail - 8 -and !$candidate[$length - 1]) { $length-- }
+        if ($length -lt $candidate.Length) { [Array]::Resize([ref]$candidate, $length) }
+    }
     Write-U32 $candidate 0x3c $newPe
     Write-U32 $candidate ($directories + 8 - $shift) $newDescriptor
     Write-U32 $candidate ($directories + 40 - $shift) $newReloc

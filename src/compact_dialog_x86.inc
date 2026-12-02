@@ -19,8 +19,10 @@
 #endif
     cmp eax, 0x10                  // WM_CLOSE
     je .Lclosing_dialog
+#ifndef PICOCLICKER_XP
     cmp eax, 2                     // WM_DESTROY
     je .Lclosing_dialog
+#endif
     sub eax, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
     jz .Ldialog_enter
     dec eax
@@ -30,11 +32,10 @@
     ret 16
 .Lclosing_dialog:
 #ifdef PICOCLICKER_XP
-    // End the modal dialog so its system-owned message loop can return.
-    mov ebx, offset .Lkernel_iat
+    // EndDialog starts teardown. Call through the IAT without changing saved registers.
     push 0
     push dword ptr [esp + 8]
-    call_import EndDialog
+    call dword ptr ["__imp__EndDialog@8"]
 #else
     // The custom loop exits after this callback returns.
     mov byte ptr [edx + .Lclosing], 1

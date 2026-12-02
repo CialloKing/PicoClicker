@@ -4,6 +4,7 @@
 // The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
 .set .Lrelease_timer_id, 3
+.set .Lclose_selector, .Lrelease_timer_id + 1
 .set .Lclick_running, 1 << .Lclick_timer_id
 .set .Lhotkey_held, 1 << .Lrelease_timer_id
 #endif
@@ -53,15 +54,13 @@
 #endif
 .Lclosing_dialog:
 #ifdef PICOCLICKER_XP
-    // EndDialog starts teardown. Call through the IAT without changing saved registers.
-    push eax
-    push dword ptr [esp + 8]
-    call dword ptr ["__imp__EndDialog@8"]
+    mov al, .Lclose_selector
+    jmp .Ldialog_enter
 #else
     // The custom loop exits after this callback returns.
     mov byte ptr [edx + .Lclosing], 1
-#endif
     jmp .Lhandled
+#endif
 .Lcommand:
     mov eax, dword ptr [esp + 12]
 #ifdef PICOCLICKER_WIDE_DIALOG
@@ -131,7 +130,7 @@
     je .Ltoggle_message_body
 #endif
 #ifdef PICOCLICKER_XP
-    ja .Ltimer_message_body
+    ja .Ltimer_or_close
 #endif
 
     // WM_INITDIALOG reaches this path with EAX zero.
@@ -171,6 +170,11 @@
     mov dword ptr [edi + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
+.Lclose_message_body:
+    // Use the callback's IAT base so EndDialog needs no separate address fixup.
+    push 0
+    push esi
+    call_import EndDialog
 .Ldialog_leave:
     popad
     jmp .Lhandled
@@ -184,9 +188,10 @@
     jmp .Lhandled
 #endif
 #ifdef PICOCLICKER_XP
-.Ltimer_message_body:
-    cmp al, .Lclick_timer_id
-    je .Lclick_timer
+.Ltimer_or_close:
+    cmp al, .Lrelease_timer_id
+    jb .Lclick_timer
+    ja .Lclose_message_body
     push 0x70                      // VK_F1
     call_import GetAsyncKeyState
     test ah, ah                    // The sign bit of the returned SHORT means held.

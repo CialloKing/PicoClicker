@@ -77,23 +77,23 @@
 #ifdef PICOCLICKER_XP
 // Keep slot order independent of the name batches placed in .text and the PE header.
 HINT_SECTION
-    import_hint GetAsyncKeyState
-.Luser_name:
-    .asciz "USER32.dll"
-    import_hint KillTimer
-    import_hint SetTimer
-    import_hint GetCursorPos
-    import_hint DialogBoxIndirectParamA
-    import_hint WindowFromPoint
-    import_hint GetDlgItemInt
-    import_hint ExitProcess
-    import_hint EndDialog
     import_hint SendInput
-    import_hint GetAncestor
-    import_hint SendDlgItemMessageA
-    import_hint RegisterHotKey
+    import_hint SetTimer
 .Lkernel_name:
     .asciz "KERNEL32.dll"
+    import_hint SendDlgItemMessageA
+    import_hint GetDlgItemInt
+    import_hint GetAncestor
+    import_hint RegisterHotKey
+.Luser_name:
+    .asciz "USER32.dll"
+    import_hint DialogBoxIndirectParamA
+    import_hint ExitProcess
+    import_hint GetAsyncKeyState
+    import_hint WindowFromPoint
+    import_hint GetCursorPos
+    import_hint EndDialog
+    import_hint KillTimer
 #else
 .section .idata$7,"dr"
 .Lkernel_name:

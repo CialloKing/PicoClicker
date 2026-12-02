@@ -183,11 +183,11 @@ HINT_SECTION
 
 // The encoder sizes the DWORD-aligned buffer and stream from the same RC template.
 .macro decode_dialog
-    .if .Lencoded_words <= 255
+    .if .Ldecode_count <= 255
         xor ecx, ecx
-        mov cl, .Lencoded_words
+        mov cl, .Ldecode_count
     .else
-        mov ecx, .Lencoded_words
+        mov ecx, .Ldecode_count
     .endif
     cld
 #ifdef PICOCLICKER_XP
@@ -212,10 +212,8 @@ HINT_SECTION
 .Lstyle_high\@:
     mov ah, 0x50
     stosw
-    dec ecx
 .Lzero_pair\@:
     scasd                          // Advance across two zero words in the fresh BSS buffer.
-    dec ecx
     jmp .Lnext_word\@
 .Lescape_word\@:
 #else

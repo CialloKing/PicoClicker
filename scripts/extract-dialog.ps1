@@ -49,6 +49,7 @@ foreach ($literal in $labels.Values) {
 # 253 encodes two zero words, 254 introduces a literal word, and 255 encodes 0xffff.
 $firstEscape = if ($PackControlStyles) { 249 } else { 253 }
 $encoded = [Collections.Generic.List[byte]]::new()
+$tokens = 0
 $wordsStart = $start
 $wordsEnd = $end
 if ($PackControlStyles) {
@@ -65,6 +66,7 @@ if ($PackControlStyles) {
     }
 }
 for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
+    $tokens++
     $word = [BitConverter]::ToUInt16($bytes, $offset)
     if ($PackControlStyles -and $word -in 0x5000, 0x5081, 0x5002, 0x5003 -and
         $offset + 4 -lt $wordsEnd -and [BitConverter]::ToUInt32($bytes, $offset + 2) -eq 0 -and
@@ -89,7 +91,9 @@ for ($offset = $wordsStart; $offset -lt $wordsEnd; $offset += 2) {
 
 $assembly = [Collections.Generic.List[string]]::new()
 $assembly.Add(".set .Ldialog_words, $($size / 2)")
-$assembly.Add(".set .Lencoded_words, $(($wordsEnd - $wordsStart) / 2)")
+# XP counts tokens, so multiword tokens need no extra runtime decrements.
+$decodeCount = if ($PackControlStyles) { $tokens } else { ($wordsEnd - $wordsStart) / 2 }
+$assembly.Add(".set .Ldecode_count, $decodeCount")
 # Use real labels so the assembler can resolve differences within the stream.
 # Emit a copy if the encoded template has no exact NUL-terminated ANSI match.
 $encoding = [Text.Encoding]::GetEncoding(28591).GetString($encoded.ToArray())

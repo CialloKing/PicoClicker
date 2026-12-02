@@ -18,8 +18,8 @@ function Write-U32([byte[]] $buffer, [int] $offset, [uint32] $value) {
     [BitConverter]::GetBytes($value).CopyTo($buffer, $offset)
 }
 
-function Get-Sections([byte[]] $image, [int] $table) {
-    for ($index = 0; $index -lt 3; $index++) {
+function Get-Sections([byte[]] $image, [int] $table, [int] $count) {
+    for ($index = 0; $index -lt $count; $index++) {
         $header = $table + 40 * $index
         [pscustomobject]@{
             Header = $header
@@ -97,7 +97,7 @@ function Move-ImportNameTail([byte[]] $image, [int] $optional, [int] $directorie
     $relocSize = [BitConverter]::ToUInt32($image, $reloc + 4)
     $text = $sections[0]
     $table = $text.Header
-    $headerEnd = $table + 120
+    $headerEnd = $sections[-1].Header + 40
     $headerUsed = $headerEnd
     if ($relocRva -eq $headerEnd) {
         $headerUsed += $relocSize
@@ -222,13 +222,14 @@ try {
     $table = $optional + [BitConverter]::ToUInt16($image, $pe + 20)
     $directories = $table - 16 * 8
     $headers = [BitConverter]::ToUInt32($image, $optional + 60)
-    if ([BitConverter]::ToUInt16($image, $pe + 6) -ne 3 -or $headers -ne 512 -or
+    $sectionCount = [BitConverter]::ToUInt16($image, $pe + 6)
+    if ($sectionCount -ne 3 -or $headers -ne 512 -or
         [BitConverter]::ToUInt32($image, $directories - 4) -ne 16 -or
-        [BitConverter]::ToUInt32($image, $optional + 36) -ne 512 -or $table + 120 -gt $headers) {
+        [BitConverter]::ToUInt32($image, $optional + 36) -ne 512 -or $table + 40 * $sectionCount -gt $headers) {
         throw 'Expected a compact three-section experimental PE.'
     }
 
-    $sections = @(Get-Sections $image $table)
+    $sections = @(Get-Sections $image $table $sectionCount)
     if (($sections.Name -join ',') -cnotin '.text,.rdata,.data', '.text,.data,.rsrc') {
         throw 'Unexpected sections in the compact experimental PE.'
     }
@@ -267,6 +268,23 @@ try {
         }
     }
 
+    $writableExtent = 0
+    if ($isPE32 -and $NoStackCookie -and $AllowWritableConstants -and $readOnly.Name -ceq '.rdata' -and
+        $data.Header -gt $readOnly.Header -and $data.Size -gt 0 -and $data.Offset -eq 0 -and
+        [BitConverter]::ToUInt32($image, $readOnly.Header + 36) -eq [uint32]3221225536 -and
+        [BitConverter]::ToUInt32($image, $data.Header + 36) -eq [uint32]3221225536) {
+        $sectionAlignment = [BitConverter]::ToUInt32($image, $optional + 32)
+        if ($data.Rva - $readOnly.Rva -eq [Math]::Ceiling($readOnly.Size / $sectionAlignment) * $sectionAlignment) {
+            # The same RW mapping can zero-fill the old .data pages without moving their RVAs.
+            # Keep the on-disk extent separate so import-name packing still sees the real tail.
+            $writableExtent = $data.Rva + $data.Size - $readOnly.Rva
+            [Array]::Clear($image, $data.Header, 40)
+            $sectionCount--
+            [BitConverter]::GetBytes([uint16]$sectionCount).CopyTo($image, $pe + 6)
+        }
+    }
+    $sectionTableSize = 40 * $sectionCount
+
     # Moving the relocations can free space for import names even when it saves
     # no bytes by itself. Score each placement after packing the import names.
     $reloc = $directories + 5 * 8
@@ -286,12 +304,12 @@ try {
         $directoryCount = 16
         $newTable = $table
         # Drop only as many empty trailing directories as needed. Keep the IAT directory.
-        while ($newTable + 120 + $relocSize -gt $headers -and $directoryCount -gt 13 -and
+        while ($newTable + $sectionTableSize + $relocSize -gt $headers -and $directoryCount -gt 13 -and
             [BitConverter]::ToUInt64($image, $newTable - 8) -eq 0) {
             $newTable -= 8
             $directoryCount--
         }
-        if ($newTable + 120 + $relocSize -le $headers) {
+        if ($newTable + $sectionTableSize + $relocSize -le $headers) {
             $placements += 'headers'
         }
 
@@ -311,15 +329,15 @@ try {
     $bestSize = [int]::MaxValue
     foreach ($placement in $placements) {
         [byte[]] $image = $original.Clone()
-        $sections = @(Get-Sections $image $table)
+        $sections = @(Get-Sections $image $table $sectionCount)
         $text = $sections[0]
         $readOnly = $sections | Where-Object Name -cin '.rdata', '.rsrc'
         $initialized = [BitConverter]::ToUInt32($image, $optional + 8)
         if ($placement -cne 'keep') {
             $sourceOffset = $readOnly.Offset + $readOnlyEnd
             if ($placement -ceq 'headers') {
-                $headerEnd = $newTable + 120
-                [Array]::Copy($image, $table, $image, $newTable, 120)
+                $headerEnd = $newTable + $sectionTableSize
+                [Array]::Copy($image, $table, $image, $newTable, $sectionTableSize)
                 [Array]::Clear($image, $headerEnd, $headers - $headerEnd)
                 foreach ($section in $sections) {
                     $section.Header -= $table - $newTable
@@ -371,7 +389,7 @@ try {
     Write-U32 $output ($first.Header + 16) $first.RawSize
     Write-U32 $output ($last.Header + 16) $last.Size
     Write-U32 $output ($text.Header + 8) $text.Size
-    Write-U32 $output ($readOnly.Header + 8) $readOnly.Size
+    Write-U32 $output ($readOnly.Header + 8) ([Math]::Max($readOnly.Size, $writableExtent))
     if ($last.Name -ceq '.text') {
         Write-U32 $output ($optional + 4) ($text.RawSize - $padding)
     } else {

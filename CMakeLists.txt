@@ -144,7 +144,7 @@ if(PICOCLICKER_LEGACY)
             WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
             PICOCLICKER_LITE PICOCLICKER_LEGACY
         )
-        set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-Legacy)
+        set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-XP-Lite)
         target_compile_options(${legacy_target} PRIVATE
             "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
         )

@@ -189,12 +189,12 @@ try {
         }
 
         $legacyTargets = @(
-            @{ Input = 'PicoClicker-Legacy.exe'; Name = 'PicoClicker-Legacy'; Edition = 'XP Lite'; Maximum = 6KB; Manifest = $true }
-            @{ Input = 'PicoClicker-XP-Legacy.exe'; Name = 'PicoClicker-XP-Legacy'; Edition = 'XP Legacy'; Maximum = 3KB; Manifest = $false; Compact = $true }
+            @{ Name = 'PicoClicker-XP-Lite'; Edition = 'XP Lite'; Maximum = 6KB; Manifest = $true }
+            @{ Name = 'PicoClicker-XP-Legacy'; Edition = 'XP Legacy'; Maximum = 3KB; Manifest = $false; Compact = $true }
         )
         $legacySizes = @{}
         foreach ($target in $legacyTargets) {
-            $inputFile = Join-Path $legacyFolder $target.Input
+            $inputFile = Join-Path $legacyFolder "$($target.Name).exe"
             $executable = Get-Item -LiteralPath $inputFile
             if ($executable.Length -gt $target.Maximum) {
                 throw "$($executable.FullName) is $($executable.Length) bytes. XP budget is $($target.Maximum) bytes."
@@ -251,7 +251,7 @@ try {
             $notes += "| $($target.Edition) | x86 | $([IO.Path]::GetFileName($path)) | $($executable.Length) | $($legacyMetadata[1]) |"
             $checksums += "$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($path))"
         }
-        if ($legacySizes['PicoClicker-XP-Legacy'] -ge $legacySizes['PicoClicker-Legacy']) {
+        if ($legacySizes['PicoClicker-XP-Legacy'] -ge $legacySizes['PicoClicker-XP-Lite']) {
             throw 'The XP Legacy build must be smaller than the XP Lite build.'
         }
     }

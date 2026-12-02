@@ -53,7 +53,7 @@ cmake --preset release-xp-x86
 cmake --build --preset release-xp-x86
 ```
 
-输出包括 `build/release-xp-x86/PicoClicker-Legacy.exe` 和 `build/release-xp-x86/PicoClicker-XP-Legacy.exe`。目前仅提供 x86 构建，尚未在 XP 虚拟机或实体机上实测。
+输出包括 `build/release-xp-x86/PicoClicker-XP-Lite.exe` 和 `build/release-xp-x86/PicoClicker-XP-Legacy.exe`。目前仅提供 x86 构建，实测范围以对应版本的发布说明为准。
 
 ### 实验性极简版
 

@@ -15,6 +15,17 @@ PicoImportDescriptors:
     descriptor user
     // LLD appends the null import descriptor.
 
+.macro import_hint name
+    // Reuse preceding bytes for the aligned hint. Windows checks the full name.
+    .if (. - .Lhint_begin) % 2
+        .set .Lhint_\name, . - 1
+        .byte 0
+    .else
+        .set .Lhint_\name, . - 2
+    .endif
+    .asciz "\name"
+.endm
+
 .macro import name, stdcall_bytes
 #ifdef __i386__
     .globl "__imp__\name@\stdcall_bytes"
@@ -28,17 +39,11 @@ __imp_\name:
 #ifdef __x86_64__
     .long 0
 #endif
-    // Reuse the preceding string's terminator while keeping each hint word aligned.
-    // A hint may also use the preceding character. Windows checks the full name.
+#ifndef PICOCLICKER_XP
     HINT_SECTION
-    .if (. - .Lhint_begin) % 2
-        .set .Lhint_\name, . - 1
-        .byte 0
-    .else
-        .set .Lhint_\name, . - 2
-    .endif
-    .asciz "\name"
+    import_hint \name
     .section .idata$5,"dr"
+#endif
 .endm
 
 .macro end_iat

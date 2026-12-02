@@ -54,16 +54,15 @@
     import SetProcessDpiAwarenessContext, 4
 #else
     import GetAsyncKeyState, 4
-    // The packer can place this short name just before the batch in the PE header.
     import SendInput, 12
     import DialogBoxIndirectParamA, 20
     import EndDialog, 8
     import KillTimer, 8
     import SetTimer, 16
 #endif
-    // PE32 can spread this tail across its .text padding and PE header.
     import RegisterHotKey, 16
 #ifndef PICOCLICKER_XP
+    // PE32 can spread this tail across its .text padding and PE header.
     import TranslateMessage, 4
 #endif
     // Together with the DLL names, these trailing names fill the PE header space.
@@ -75,11 +74,33 @@
 #endif
     end_iat
 
+#ifdef PICOCLICKER_XP
+// Keep slot order independent of the name batches placed in .text and the PE header.
+HINT_SECTION
+    import_hint GetAsyncKeyState
+.Luser_name:
+    .asciz "USER32.dll"
+    import_hint KillTimer
+    import_hint SetTimer
+    import_hint GetCursorPos
+    import_hint DialogBoxIndirectParamA
+    import_hint WindowFromPoint
+    import_hint GetDlgItemInt
+    import_hint ExitProcess
+    import_hint EndDialog
+    import_hint SendInput
+    import_hint GetAncestor
+    import_hint SendDlgItemMessageA
+    import_hint RegisterHotKey
+.Lkernel_name:
+    .asciz "KERNEL32.dll"
+#else
 .section .idata$7,"dr"
 .Lkernel_name:
     .asciz "KERNEL32.dll"
 .Luser_name:
     .asciz "USER32.dll"
+#endif
 
 #define CREATE_DIALOG_API CreateDialogIndirectParamA
 #define DIALOG_TITLE .Ltitle

@@ -249,6 +249,7 @@ if(PICOCLICKER_LEGACY)
     add_custom_target(PicoClickerXPLegacy DEPENDS "${xp_legacy_exe}")
 
     set(PICOCLICKER_CRINKLER "" CACHE FILEPATH "Crinkler.exe for the optional XP Extreme target")
+    option(PICOCLICKER_XP_TINYIMPORT "Enable the separate XP Extreme TinyImport target" OFF)
     if(PICOCLICKER_CRINKLER)
         find_library(PICOCLICKER_XP_KERNEL32 NAMES kernel32 HINTS ENV LIB REQUIRED)
         find_library(PICOCLICKER_XP_USER32 NAMES user32 HINTS ENV LIB REQUIRED)
@@ -270,23 +271,30 @@ if(PICOCLICKER_LEGACY)
                 src/compact_iat.inc src/compact_guard_slots.inc "${xp_extreme_dialog}"
             VERBATIM
         )
-        set(xp_extreme_exe "${experimental_dir}/PicoClicker-XP-Extreme.exe")
-        set(xp_extreme_staging "${experimental_dir}/PicoClicker-XP-Extreme-staging.exe")
-        set(xp_extreme_check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
-        # A short search is enough for the current code and resource layout.
-        add_custom_command(
-            OUTPUT "${xp_extreme_exe}"
-            COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${xp_extreme_staging}" /ENTRY:PicoClickerEntry
-                /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50
-                "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
-            COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${xp_extreme_staging}" "-DOUTPUT=${xp_extreme_exe}"
-                -P "${xp_extreme_check}"
-            DEPENDS PicoPE "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${xp_extreme_check}"
-                "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
-            COMMENT "Linking the optional XP Extreme executable"
-            VERBATIM
-        )
-        add_custom_target(PicoClickerXPExtreme DEPENDS "${xp_extreme_exe}")
+        function(add_xp_extreme_target target stem)
+            set(exe "${experimental_dir}/${stem}.exe")
+            set(staging "${experimental_dir}/${stem}-staging.exe")
+            set(check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
+            add_custom_command(
+                OUTPUT "${exe}"
+                COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${staging}" /ENTRY:PicoClickerEntry
+                    /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50 ${ARGN}
+                    "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
+                COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${staging}" "-DOUTPUT=${exe}"
+                    -P "${check}"
+                DEPENDS PicoPE "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${check}"
+                    "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
+                COMMENT "Linking ${stem}"
+                VERBATIM
+            )
+            add_custom_target(${target} DEPENDS "${exe}")
+        endfunction()
+
+        add_xp_extreme_target(PicoClickerXPExtreme PicoClicker-XP-Extreme)
+        if(PICOCLICKER_XP_TINYIMPORT)
+            # Keep the normal import image available even when testing TinyImport.
+            add_xp_extreme_target(PicoClickerXPExtremeTinyImport PicoClicker-XP-Extreme-TinyImport /TINYIMPORT)
+        endif()
     endif()
 endif()
 

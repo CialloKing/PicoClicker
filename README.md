@@ -66,6 +66,15 @@ cmake --build --preset release-xp-x86 --target PicoClickerXPExtreme
 
 独立成品为 `build/release-xp-x86/PicoClicker-XP-Extreme.exe`。XP Legacy 仍随默认 XP 预设构建。极限版使用固定加载基址，且运行时存在同时可写和可执行的页面。864 字节的成品在 VirtualBox 的 Windows XP SP3 x86（Build 2600）中通过三轮功能回归。
 
+#### XP Extreme TinyImport（实验）
+
+使用 Crinkler 的压缩导入生成单独的 `PicoClicker-XP-Extreme-TinyImport.exe`。散列冲突取决于目标 Windows 的 DLL 导出集合。常规 XP Extreme 与发布打包继续使用常规导入。[Crinkler 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
+
+```bat
+cmake --preset release-xp-x86 "-DPICOCLICKER_CRINKLER=C:/tools/Crinkler.exe" -DPICOCLICKER_XP_TINYIMPORT=ON
+cmake --build --preset release-xp-x86 --target PicoClickerXPExtremeTinyImport
+```
+
 ### 实验性极简版
 
 先运行上面对应架构的 CMake 配置命令，再显式构建 `PicoClickerExperimental`。CMake 会编译并调用 C++ 工具 `PicoPE`，在对应构建目录生成 `PicoClicker-Experimental.exe`。XP Legacy 也使用同一工具。

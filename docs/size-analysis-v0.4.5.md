@@ -613,3 +613,19 @@ Extreme 的对照试验覆盖回调块互换、状态字符串顺序、寄存器
 XP Legacy 的 15 个导入名称在现有八个头部区域占了 198 B。区域共 214 B，余下的 16 B 分布于不同空位，部分字节还与导入 Hint 或对齐相关。仅在这些区域重排数据，无法弥补距 1 KiB 的 113 B 差距。窗口回调互换试验的最小成品与基线同为 1,137 B，此布局保留 13 个按名称导入、4 个 HIGHLOW 重定位和独立的 RX、RW 节。
 
 三款默认 XP 成品均在 VirtualBox 的 Windows XP SP3 x86（Build 2600）通过三轮功能回归。XP Lite 另检查了超长输入以及运行期间的控件锁定。普通权限下的 Windows 10 隔离桌面测试无法启动带有管理员清单的 XP Lite，实际 Windows 10 冒烟覆盖 XP Legacy 和 Extreme。Legacy 的指令仿真在首选和偏移 `0x20000` 的地址比对了完整的 278 B 模板，并覆盖了 12 个定时回调用例。其余六个成品重新打包后的体积与 v0.4.41 一致。
+
+## v0.4.42 后续体积实测（2026-12-04）
+
+| 版本 | v0.4.42 | 本地默认成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| XP Lite x86 | 4,608 B | 4,096 B | 512 B |
+| XP Extreme x86 | 864 B | 863 B | 1 B |
+| XP Legacy x86 | 1,137 B | 1,137 B | 0 B |
+
+XP Lite 采用已有的 92 B PE32 Load Config 前缀，保留 CRT 初始化所用的安全 Cookie 和 SafeSEH 字段。CMake 为原始资源树保留 736 B，PicoPE 将资源、只读数据和基址重定位表收入同一个只读节。资源负载逐字节一致，DLL 特征、ASLR 和 DEP 标记也一致。XP 预设直接输出 4,096 B 成品。
+
+Extreme 的回调排列搜索先对 301 种排列汇编，154 种可编码，再实际链接机器码最短的 35 种候选。另测了快捷键和窗口消息的排列与状态字符串顺序。常规导入最小试验为 862 B，与同一布局的 784 B TinyImport 配对。采用另一组字符串顺序后，默认常规导入为 863 B，独立的 TinyImport 仍为 783 B。TinyImport 通过 `PICOCLICKER_XP_TINYIMPORT` 启用专用目标，保留同目录的常规成品，发布打包使用常规导入版。[Crinkler 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
+
+按控件记录重建 Legacy 对话框的原型逐字节还原了 278 B 模板。结构化数据为 111 B，现用流为 104 B。原型连同新增解码代码打包后为 1,181 B，增加 44 B。另一个试验将入口和回调直接引用 RW 工作区，结合回调重排得到 1,133 B，保留 13 个名称导入、DEP 及独立 RX/RW 节，HIGHLOW 重定位从 4 处增至 6 处。该回调布局单独用于常规 Extreme 时为 873 B。本轮保留共享生产布局，把 1,133 B 样本留作后续研究。
+
+三款默认 XP 成品及两个实验成品都在 Windows XP SP3 x86（Build 2600）通过三轮回归。XP Lite 同时验证了长输入和运行时控件锁定。Legacy 及两个 Extreme 成品在 Windows 10 22H2 通过隔离桌面测试，1,133 B Legacy 也通过此测试。两份 Legacy 的指令仿真在两个加载基址核对了 278 B 对话框和 12 个定时回调用例。XP Lite 未做 Windows 10 管理员会话测试，Windows 7 和 11 本轮未实测。

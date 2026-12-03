@@ -16,14 +16,11 @@
 #ifdef PICOCLICKER_XP
 // XP keeps the selected button in the timer slot and only needs the two INPUTs after it.
 .set .Lxp_state_size, .Lclick_pair + 2 * .Linput_size
-// LLVM reserves a disp32 for a label difference. PicoPE adjusts this named byte after packing.
+// PicoPE adjusts the named displacement after assigning the writable workspace.
 .macro xp_workspace_address operand, displacement
-    .if (\displacement) > 127
-        .error "XP workspace must be within short LEA reach"
-    .endif
-    .byte 0x8d, 0x7b               // LEA EDI,[EBX+disp8]
+    .byte 0x8d, 0xbb               // LEA EDI,[EBX+disp32]
 \operand:
-    .byte \displacement
+    .long \displacement
 .endm
 #endif
 

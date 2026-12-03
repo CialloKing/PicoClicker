@@ -75,8 +75,10 @@ std::string encodeDialog(ByteView data, bool xp)
         {
             inlineItems = words[4];
             begin += 3;
-            // With the default menu and class, one STOSD and one skip cover four header words.
-            inlineDimensions = words.size() >= 11 && words[9] == 0 && words[10] == 0;
+            // Keep short dimensions in the stream. The inline form also handles
+            // dimensions that would need full-width escape tokens.
+            inlineDimensions = words.size() >= 11 && words[9] == 0 && words[10] == 0 &&
+                (words[7] >= 246 || words[8] >= 246);
             if (inlineDimensions)
             {
                 begin += 4;
@@ -97,7 +99,7 @@ std::string encodeDialog(ByteView data, bool xp)
         if (xp && twoZeros && (word == 0x5000 || word == 0x5081 || word == 0x5002 || word == 0x5003))
         {
             // A byte rotation encodes the edit's tab-stop bit alongside the other style bits.
-            tokens.push_back(static_cast<std::uint8_t>(246 + std::rotl(static_cast<std::uint8_t>(word), 1)));
+            tokens.push_back(static_cast<std::uint8_t>(247 + std::rotl(static_cast<std::uint8_t>(word), 1)));
             index += 2;
         }
         else if (xp && twoZeros && word == 0)
@@ -109,7 +111,7 @@ std::string encodeDialog(ByteView data, bool xp)
         else if (word == 0 && index + 1 < end && words[index + 1] == 0 &&
             !terminators[index] && !terminators[index + 1])
         {
-            tokens.push_back(253);
+            tokens.push_back(xp ? 246 : 253);
             ++index;
         }
         else if (word == 0xffff)

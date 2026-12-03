@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <functional>
+#include <limits>
 #include <numeric>
 #include <tuple>
 
@@ -156,6 +158,62 @@ std::optional<NameLayout> chooseNameLayout(std::span<const XpImportName> names, 
         }
     }
     return best;
+}
+
+bool moveXpWorkspace(const Pe& pe, const Section& text, const Section& data, Offset firstName,
+    Bytes& output, Offset textOffset, Offset workspace, Offset writableEnd, Offset iatEnd)
+{
+    const auto oldIatEnd = pe.directory(iat).end();
+    const auto prefix = data.fileOffset(oldIatEnd);
+    const auto gap = firstName - oldIatEnd;
+    constexpr Offset recordSize = 12;
+    // Older linked images have only alignment padding after the IAT.
+    if (gap < recordSize || u32(pe.image, prefix) != 0x53575058) // "XPWS"
+    {
+        return isPadding(pe.image, prefix, gap);
+    }
+    const auto storage = gap - recordSize;
+    if (!contains(writableEnd, workspace, storage) || workspace < iatEnd ||
+        !isPadding(pe.image, prefix + recordSize, storage))
+    {
+        return false;
+    }
+    for (const auto field : {prefix + 4, prefix + 8})
+    {
+        const auto rva = u32(pe.image, field);
+        if (rva < text.rva + 2 || rva >= text.end())
+        {
+            return false;
+        }
+        const auto operand = text.fileOffset(rva);
+        const auto lea = u16(pe.image, operand - 2);
+        const auto target = textOffset + (rva - text.rva);
+        const auto adjustment = workspace - iatEnd;
+        if (lea == 0x7b8d) // LEA EDI,[EBX+disp8]
+        {
+            const Offset oldDisp = pe.image[operand];
+            if (oldDisp < recordSize || oldDisp > 127 || oldDisp - recordSize + adjustment > 127)
+            {
+                return false;
+            }
+            output[target] = static_cast<std::uint8_t>(oldDisp - recordSize + adjustment);
+        }
+        else if (lea == 0xbb8d && contains(text.end(), rva, 4)) // LEA EDI,[EBX+disp32]
+        {
+            const Offset oldDisp = u32(pe.image, operand);
+            constexpr Offset maxDisp = (std::numeric_limits<std::int32_t>::max)();
+            if (oldDisp < recordSize || oldDisp > maxDisp || oldDisp - recordSize + adjustment > maxDisp)
+            {
+                return false;
+            }
+            put32(output, target, oldDisp - recordSize + adjustment);
+        }
+        else
+        {
+            return false;
+        }
+    }
+    return true;
 }
 }
 
@@ -513,39 +571,9 @@ std::optional<Bytes> searchXpImportLayout(const Bytes& image, const Pe& pe, cons
     copyBytes(output, descriptor, shifted, data.fileOffset(oldDescriptor.rva), liveSize);
     copyBytes(output, text.offset, shifted, text.offset, text.size);
     copyBytes(output, data.offset, shifted, data.offset, tail - data.offset);
-    // Older linked images have only alignment padding between the IAT and the first name.
-    // XPWS identifies the two LEA operands and the following zero-initialized runtime storage.
-    const auto prefix = data.fileOffset(iatDir.end());
-    const auto gap = importsToPlace.front().start - iatDir.end();
-    constexpr Offset recordSize = 12;
-    if (gap >= recordSize && u32(image, prefix) == 0x53575058) // "XPWS"
-    {
-        const auto workspace = alignUp((std::max)(data.rva + dataBytes, newIat.end()), 4);
-        const auto afterIat = workspace - newIat.end();
-        if (!isPadding(image, prefix + recordSize, gap - recordSize) ||
-            workspace + gap - recordSize > data.rva + writableExtent)
-        {
-            return std::nullopt;
-        }
-        for (const auto field : {prefix + 4, prefix + 8})
-        {
-            const auto rva = u32(image, field);
-            if (rva < text.rva + 2 || rva >= text.end())
-            {
-                return std::nullopt;
-            }
-            const auto operand = text.fileOffset(rva);
-            const auto oldDisp = image[operand];
-            // LEA EDI,[EBX+disp8] must still reach past all initialized data and the complete IAT.
-            if (u16(image, operand - 2) != 0x7b8d || oldDisp < recordSize ||
-                oldDisp > 127 || oldDisp - recordSize + afterIat > 127)
-            {
-                return std::nullopt;
-            }
-            output[operand] = static_cast<std::uint8_t>(oldDisp - recordSize + afterIat);
-        }
-    }
-    else if (!isPadding(image, prefix, gap))
+    const auto workspace = alignUp((std::max)(data.rva + dataBytes, newIat.end()), 4);
+    if (!moveXpWorkspace(pe, text, data, importsToPlace.front().start, output, text.offset,
+        workspace, data.rva + writableExtent, newIat.end()))
     {
         return std::nullopt;
     }
@@ -573,5 +601,226 @@ std::optional<Bytes> searchXpImportLayout(const Bytes& image, const Pe& pe, cons
     put32(output, newTable + sectionHeaderSize + 16, dataBytes);
     put32(output, pe.optional - shift + 8, dataBytes);
     return output;
+}
+
+std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportName> names)
+{
+    // The section carrying initial values is RX. Only its IAT is written by
+    // the system loader. The dialog buffer and run state have their own RW page.
+    if (linked.plus || linked.sections.size() != 4 || names.empty())
+    {
+        return std::nullopt;
+    }
+    const auto& text = linked.sections[0];
+    const auto& data = linked.sections[1];
+    const auto& bss = linked.sections[2];
+    const auto& fixups = linked.sections[3];
+    const auto importsDir = linked.directory(imports);
+    const auto slots = linked.directory(iat);
+    const auto reloc = linked.directory(relocations);
+    if (text.rva != pageAlignment || text.flags != 0x60000020 || data.name != ".rdata" ||
+        bss.name != ".data" || bss.rawSize || bss.size == 0 || bss.flags != 0xc0000040 ||
+        importsDir.rva != data.rva || importsDir.end() > slots.rva ||
+        reloc.rva != fixups.rva || reloc.size != fixups.size)
+    {
+        return std::nullopt;
+    }
+    // The workspace marker and zeroed storage are checked separately from the names.
+    auto covered = names.front().start;
+    for (const auto& entry : names)
+    {
+        if (entry.start > covered && !isPadding(linked.image, data.fileOffset(covered), entry.start - covered))
+        {
+            return std::nullopt;
+        }
+        covered = (std::max)(covered, entry.end);
+    }
+    if (!isPadding(linked.image, data.fileOffset(covered), data.end() - covered))
+    {
+        return std::nullopt;
+    }
+    for (Offset i = 0; i < linked.directoryCount; ++i)
+    {
+        if (i != imports && i != iat && i != relocations && u64(linked.image, linked.directories + 8 * i))
+        {
+            return std::nullopt;
+        }
+    }
+
+    constexpr Offset pe = 16;
+    constexpr Offset optional = pe + coffSize;
+    constexpr Offset directories = optional + 96;
+    constexpr Offset count = iat + 1;
+    constexpr Offset table = directories + 8 * count;
+    constexpr Offset writable = table + sectionHeaderSize;
+    constexpr Offset relocStart = writable + sectionHeaderSize;
+    constexpr Offset descriptors = fileAlignment - 2 * descriptorSize;
+    if (relocStart + reloc.size > descriptors)
+    {
+        return std::nullopt;
+    }
+    Bytes out(fileAlignment);
+    out[0] = 'M';
+    out[1] = 'Z';
+    copyBytes(out, pe, linked.image, linked.pe, table - pe);
+    put32(out, 60, pe);
+    put16(out, pe + 6, 2);
+    put16(out, pe + 20, table - optional);
+    put32(out, optional + 60, fileAlignment);
+    put32(out, directories - 4, count);
+    put32(out, directories + 8 * imports, descriptors);
+    put32(out, directories + 8 * relocations, relocStart);
+    copyBytes(out, table, linked.image, text.header, sectionHeaderSize);
+    copyBytes(out, writable, linked.image, bss.header, sectionHeaderSize);
+    copyBytes(out, relocStart, linked.image, fixups.offset, reloc.size);
+    put32(out, table + 20, fileAlignment);
+
+    const auto bssRva = text.rva + pageAlignment;
+    put32(out, table + 8, pageAlignment);
+    put32(out, writable + 8, alignUp(bss.size, pageAlignment));
+    put32(out, writable + 12, bssRva);
+    put32(out, optional + 56, bssRva + alignUp(bss.size, pageAlignment));
+
+    struct Hole
+    {
+        Offset cursor;
+        Offset end;
+    };
+    // Image section names, COFF object-file information and the optional
+    // header's informational size totals are not used to map PE32 pages.
+    // Page-sized virtual extents supply a ninth, zero byte after a section name.
+    Hole holes[] = {{4, pe}, {pe + 8, pe + 20}, {optional + 4, optional + 16},
+        {table, table + 9}, {table + 24, table + 36},
+        {writable, writable + 9}, {writable + 24, writable + 36}, {relocStart + reloc.size, descriptors}};
+    const auto instructions = slice(linked.image, text.offset, text.size);
+    out.insert(out.end(), instructions.begin(), instructions.end());
+    const auto firstSlot = data.fileOffset(slots.rva);
+
+    struct Spelling
+    {
+        ImportName entry;
+        Bytes bytes;
+        bool hint;
+        Offset rva = 0;
+    };
+    std::vector<Spelling> spellings;
+    for (const auto& name : names)
+    {
+        const bool hint = name.field >= firstSlot;
+        const auto start = name.start + (hint ? 2 : 0);
+        const auto spelling = slice(linked.image, data.fileOffset(start), name.end - start);
+        Bytes bytes(spelling.begin(), spelling.end());
+        // The Windows loader supplies the default .dll extension.
+        constexpr std::string_view extension(".dll\0", 5);
+        if (!hint && bytes.size() > extension.size() &&
+            std::ranges::equal(ByteView(bytes).last(extension.size()), extension))
+        {
+            bytes.resize(bytes.size() - 4);
+            bytes.back() = 0;
+        }
+        spellings.push_back({name, std::move(bytes), hint});
+    }
+    std::ranges::stable_sort(spellings, std::greater{}, [](const auto& s) { return s.bytes.size(); });
+    for (auto& s : spellings)
+    {
+        Hole* best = nullptr;
+        Offset slack = fileAlignment;
+        for (auto& hole : holes)
+        {
+            const auto start = alignUp(hole.cursor, s.hint ? 2 : 1);
+            const auto end = start + s.bytes.size();
+            if (end <= hole.end && hole.end - end < slack)
+            {
+                best = &hole;
+                slack = hole.end - end;
+            }
+        }
+        if (best)
+        {
+            const auto start = alignUp(best->cursor, s.hint ? 2 : 1);
+            copyBytes(out, start, s.bytes, 0, s.bytes.size());
+            best->cursor = start + s.bytes.size();
+            s.rva = start;
+        }
+        else
+        {
+            out.resize(static_cast<std::size_t>(alignUp(out.size(), s.hint ? 2 : 1)));
+            s.rva = text.rva + out.size() - fileAlignment;
+            out.insert(out.end(), s.bytes.begin(), s.bytes.end());
+        }
+        if (s.hint)
+        {
+            s.rva -= 2;
+        }
+    }
+
+    out.resize(static_cast<std::size_t>(alignUp(out.size(), 4)));
+    const auto payloadOffset = out.size();
+    const auto payloadRva = text.rva + payloadOffset - fileAlignment;
+    const auto prefix = importsDir.end();
+    const auto payload = slice(linked.image, data.fileOffset(prefix), slots.end() - prefix);
+    out.insert(out.end(), payload.begin(), payload.end());
+    if (out.size() - fileAlignment > pageAlignment)
+    {
+        return std::nullopt;
+    }
+    for (const auto& s : spellings)
+    {
+        const auto field = s.hint ? payloadOffset + (s.entry.field - data.fileOffset(prefix)) :
+            descriptors + (s.entry.field - data.offset);
+        put32(out, field, s.rva);
+    }
+    for (Offset descriptor = 0; descriptor < 2 * descriptorSize; descriptor += descriptorSize)
+    {
+        const auto old = u32(linked.image, data.offset + descriptor + 16);
+        put32(out, descriptors + descriptor + 16, payloadRva + (old - prefix));
+    }
+    put32(out, directories + 8 * iat, payloadRva + (slots.rva - prefix));
+    if (!moveXpWorkspace(linked, text, data, names.front().start, out, fileAlignment,
+        bssRva, bssRva + alignUp(bss.size, pageAlignment), payloadRva + payload.size()))
+    {
+        return std::nullopt;
+    }
+    const auto blocks = relocationBlocks(linked.image, fixups.offset, reloc.size);
+    if (blocks.empty())
+    {
+        return std::nullopt;
+    }
+    for (const auto& block : blocks)
+    {
+        for (auto entry = block.entries; entry < block.end; entry += 2)
+        {
+            const auto fixup = u16(linked.image, entry);
+            if ((fixup >> 12) == 0)
+            {
+                continue;
+            }
+            const auto rva = block.page + (fixup & 0xfff);
+            if (fixup >> 12 != 3 || rva < text.rva || rva + 4 > text.end())
+            {
+                return std::nullopt;
+            }
+            const auto field = fileAlignment + (rva - text.rva);
+            const Offset target = u32(out, field) - linked.imageBase();
+            if (target >= bss.rva && target < bss.end())
+            {
+                put32(out, field, linked.imageBase() + bssRva + (target - bss.rva));
+            }
+            else if (target >= prefix && target < slots.end())
+            {
+                put32(out, field, linked.imageBase() + payloadRva + (target - prefix));
+            }
+            else if (target < text.rva || target >= text.end())
+            {
+                return std::nullopt;
+            }
+        }
+    }
+    while (out.size() > payloadOffset && out.back() == 0)
+    {
+        out.pop_back();
+    }
+    put32(out, table + 16, out.size() - fileAlignment);
+    return out;
 }
 }

@@ -39,24 +39,28 @@
 "_PicoClickerEntry@0":
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
-#ifdef PICOCLICKER_XP_EXTREME
-    mov ebx, offset .Lxp_text_base
-    mov edi, offset .Ldialog_template
-#else
+#ifndef PICOCLICKER_XP_EXTREME
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
     mov ebx, offset .Lxp_iat_base
     xp_workspace_address .Lxp_template_disp, (.Lxp_state_offset + .Lxp_state_size)
-#endif
     mov esi, offset .Ldialog_encoding
     // Save the template pointer and reuse ECX for the null arguments and decoder count.
+#endif
     xor ecx, ecx
     push ecx
     .byte 0x68                     // PUSH imm32 with an absolute COFF fixup.
     .long "_DialogProc@16"
     push ecx
+#ifdef PICOCLICKER_XP_EXTREME
+    .byte 0x68
+    .long .Ldialog_template
+#else
     push edi
+#endif
     push ecx                       // All controls use built-in classes and inline text.
+#ifndef PICOCLICKER_XP_EXTREME
     decode_dialog
+#endif
     call_import DialogBoxIndirectParamA
     neg eax                        // EndDialog returns 0; dialog creation failure returns -1.
     push eax

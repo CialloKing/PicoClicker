@@ -140,9 +140,13 @@ HINT_SECTION
 #endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP_EXTREME
+.Lstart:       .asciz "Start"
+#else
 // Keep the encoded Start label close enough to reach from the IAT with disp8.
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
+#endif
 // Share the timer and input failure text while keeping other feedback distinct.
 .Lclick_error:
 .Ltimer_error: .asciz "Err"
@@ -191,14 +195,20 @@ HINT_SECTION
     .byte 0x8d, 0x53, .Ltext_disp\@
 .endm
 
+#ifdef PICOCLICKER_XP_EXTREME
+// Crinkler compresses the original template along with the program.
+.p2align 2
+.Ldialog_template:
+    .incbin PICO_DIALOG_TEMPLATE
+.bss
+.p2align 2
+_picoRunData:
+    .space .Lxp_state_size
+#else
 .bss
 .p2align 2
 .Ldialog_template:
     .space 2 * .Ldialog_words
-#ifdef PICOCLICKER_XP_EXTREME
-.p2align 2
-_picoRunData:
-    .space .Lxp_state_size
 #endif
 
 // The encoder sizes the DWORD-aligned buffer and stream from the same RC template.

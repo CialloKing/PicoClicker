@@ -203,14 +203,18 @@ if(PICOCLICKER_LEGACY)
     set(xp_dialog_resource "${experimental_dir}/PicoClicker-XP-LegacyDialog.res")
     set(xp_dialog_template "${experimental_dir}/PicoClicker-XP-LegacyDialog.inc")
     add_custom_command(
-        OUTPUT "${xp_dialog_template}"
-        BYPRODUCTS "${xp_dialog_resource}"
+        OUTPUT "${xp_dialog_resource}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${experimental_dir}"
         COMMAND "${CMAKE_RC_COMPILER}" /nologo /dPICOCLICKER_LITE /dPICOCLICKER_ASCII
             /dPICOCLICKER_LEGACY /dPICOCLICKER_LEGACY_EXPERIMENTAL /dPICOCLICKER_DIALOG_ONLY
             /fo "${xp_dialog_resource}" "${CMAKE_CURRENT_SOURCE_DIR}/src/clicker.rc"
+        DEPENDS src/clicker.rc src/resource.h
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${xp_dialog_template}"
         COMMAND "$<TARGET_FILE:PicoPE>" extract-dialog xp "${xp_dialog_resource}" "${xp_dialog_template}"
-        DEPENDS PicoPE src/clicker.rc src/resource.h
+        DEPENDS PicoPE "${xp_dialog_resource}"
         VERBATIM
     )
     set(xp_import_object "${experimental_dir}/PicoClicker-XP-LegacyAsm.obj")
@@ -243,15 +247,22 @@ if(PICOCLICKER_LEGACY)
     if(PICOCLICKER_CRINKLER)
         find_library(PICOCLICKER_XP_KERNEL32 NAMES kernel32 HINTS ENV LIB REQUIRED)
         find_library(PICOCLICKER_XP_USER32 NAMES user32 HINTS ENV LIB REQUIRED)
+        set(xp_extreme_dialog "${experimental_dir}/PicoClicker-XP-ExtremeDialog.bin")
+        add_custom_command(
+            OUTPUT "${xp_extreme_dialog}"
+            COMMAND "$<TARGET_FILE:PicoPE>" extract-dialog raw "${xp_dialog_resource}" "${xp_extreme_dialog}"
+            DEPENDS PicoPE "${xp_dialog_resource}"
+            VERBATIM
+        )
         set(xp_extreme_object "${experimental_dir}/PicoClicker-XP-ExtremeAsm.obj")
         add_custom_command(
             OUTPUT "${xp_extreme_object}"
             COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
-                /DPICOCLICKER_XP /DPICOCLICKER_XP_EXTREME "/DPICO_DIALOG_TEMPLATE=\"${xp_dialog_template}\""
+                /DPICOCLICKER_XP /DPICOCLICKER_XP_EXTREME "/DPICO_DIALOG_TEMPLATE=\"${xp_extreme_dialog}\""
                 "/Fo${xp_extreme_object}" "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S"
             DEPENDS src/compact_imports.S src/compact_loop.inc src/compact_run_x86.inc
                 src/compact_dialog_x86.inc src/compact_cookie.h src/resource.h
-                src/compact_iat.inc src/compact_guard_slots.inc "${xp_dialog_template}"
+                src/compact_iat.inc src/compact_guard_slots.inc "${xp_extreme_dialog}"
             VERBATIM
         )
         set(xp_extreme_exe "${experimental_dir}/PicoClicker-XP-Extreme.exe")

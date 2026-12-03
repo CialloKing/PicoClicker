@@ -287,8 +287,9 @@ Build prepareBuild(const fs::path& root, const Target& target, std::string& rele
     auto mapImage = input;
     try
     {
-        if (!target.xp() && !experimental)
+        if ((!target.xp() && !experimental) || target.edition == Edition::xpLite)
         {
+            // XP Lite reuses the read-only section's alignment space for relocations.
             if (auto compact = compactPe(bytes, target.edition == Edition::lite))
             {
                 bytes = std::move(*compact);

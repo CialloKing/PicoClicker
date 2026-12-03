@@ -165,6 +165,11 @@ if(PICOCLICKER_LEGACY)
             /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
         )
         target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
+        if(dos_stub)
+            # With the short DOS stub, all five section headers fit in one file block.
+            target_link_options(${legacy_target} PRIVATE "/STUB:${dos_stub}")
+            set_property(TARGET ${legacy_target} APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
+        endif()
     endforeach()
 
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_LINKER_TYPE STREQUAL "LLD")

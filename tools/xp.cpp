@@ -1,9 +1,164 @@
 #include "experimental.h"
 
 #include <algorithm>
+#include <bit>
+#include <numeric>
+#include <tuple>
 
 namespace pico
 {
+namespace
+{
+using NameMask = std::uint32_t;
+
+struct XpImportName
+{
+    Offset field;
+    ByteView spelling;
+    bool hint;
+};
+
+struct NameSubset
+{
+    Offset end;
+    NameMask last;
+};
+
+struct NameLayout
+{
+    Offset pe;
+    NameMask code;
+    NameMask header;
+    NameMask dos;
+    NameMask data;
+    Offset dataSize;
+};
+
+Offset nameStart(Offset end, bool first, bool hint)
+{
+    // Later hints can reuse the preceding spelling's last two bytes without changing either name.
+    return hint ? alignUp(end + (first ? 2 : 0), 2) : end;
+}
+
+std::vector<NameSubset> fitNames(std::span<const XpImportName> names, Offset start, Offset limit)
+{
+    std::vector<NameSubset> fits(NameMask{1} << names.size(), {limit + 1, 0});
+    fits.front().end = start;
+    // Appending a name is monotonic in the previous end offset, even with alignment.
+    // Keeping the shortest arrangement of each subset therefore covers every order.
+    for (NameMask subset = 1; subset < fits.size(); ++subset)
+    {
+        for (auto remaining = subset; remaining; remaining &= remaining - 1)
+        {
+            const auto index = std::countr_zero(remaining);
+            const auto bit = NameMask{1} << index;
+            const auto prefix = subset ^ bit;
+            const auto& name = names[index];
+            const auto end = nameStart(fits[prefix].end, prefix == 0, name.hint) + name.spelling.size();
+            if (end < fits[subset].end)
+            {
+                fits[subset] = {end, bit};
+            }
+        }
+    }
+    return fits;
+}
+
+void writeNames(Bytes& image, std::span<const XpImportName> names, std::span<const NameSubset> fits,
+    NameMask subset, Offset offset, Offset rva)
+{
+    while (subset)
+    {
+        const auto& fit = fits[subset];
+        const auto& name = names[std::countr_zero(fit.last)];
+        const auto start = fit.end - name.spelling.size();
+        copyBytes(image, offset + start, name.spelling, 0, name.spelling.size());
+        put32(image, name.field, rva + start - (name.hint ? 2 : 0));
+        subset ^= fit.last;
+    }
+}
+
+std::optional<NameLayout> chooseNameLayout(std::span<const XpImportName> names, Offset headerSize,
+    Offset descriptor, std::span<const NameSubset> codeFits, Offset codeLimit,
+    std::span<const NameSubset> dataFits, Offset dataLimit, NameMask lastThunk)
+{
+    constexpr Offset dosSpelling = 4;
+    constexpr Offset peWithDosName = 16;
+    constexpr Offset peWithoutDosName = 12;
+    const auto all = static_cast<NameMask>(codeFits.size() - 1);
+    std::vector<NameMask> tails(dataFits.size());
+    std::iota(tails.begin(), tails.end(), NameMask{0});
+    std::ranges::stable_sort(tails, {}, [&](NameMask mask) { return dataFits[mask].end; });
+
+    std::optional<NameLayout> best;
+    for (const auto peOffset : {peWithDosName, peWithoutDosName})
+    {
+        if (peOffset + headerSize > descriptor)
+        {
+            continue;
+        }
+        const auto headerFits = fitNames(names, peOffset + headerSize, descriptor);
+        std::vector<NameMask> dosOptions;
+        if (peOffset == peWithoutDosName)
+        {
+            dosOptions.push_back(0);
+        }
+        else
+        {
+            for (std::size_t index = 0; index < names.size(); ++index)
+            {
+                if (names[index].hint && names[index].spelling.size() <= peWithDosName - dosSpelling)
+                {
+                    dosOptions.push_back(NameMask{1} << index);
+                }
+            }
+            std::ranges::stable_sort(dosOptions, {}, [&](NameMask mask) { return mask != lastThunk; });
+        }
+        for (const auto tail : tails)
+        {
+            if (dataFits[tail].end > dataLimit || (tail && best && dataFits[tail].end > best->dataSize))
+            {
+                break;
+            }
+            for (const auto dos : dosOptions)
+            {
+                if (dos & tail)
+                {
+                    continue;
+                }
+                // A DOS RVA needs one byte. Other name RVAs need two. The null thunk needs none.
+                const auto dataSize = tail ? dataFits[tail].end : dataFits[0].end - (dos == lastThunk ? 7 : 6);
+                if (best && dataSize > best->dataSize)
+                {
+                    continue;
+                }
+                const auto unplaced = all ^ tail ^ dos;
+                // Once the tail and optional DOS name are fixed, every code subset has one header complement.
+                for (auto code = unplaced;; code = (code - 1) & unplaced)
+                {
+                    const auto header = unplaced ^ code;
+                    if (codeFits[code].end <= codeLimit && headerFits[header].end <= descriptor &&
+                        (!best || std::tuple{dataSize, codeFits[code].end} <
+                            std::tuple{best->dataSize, codeFits[best->code].end}))
+                    {
+                        best = NameLayout{peOffset, code, header, dos, tail, dataSize};
+                    }
+                    if (!code)
+                    {
+                        break;
+                    }
+                }
+                if (best && best->dataSize == dataFits[0].end - 7)
+                {
+                    return best;
+                }
+            }
+        }
+    }
+    return best;
+}
+}
+
 Offset moveXpImportDescriptors(Bytes& image, const Pe& pe, const Section& text, Section& data)
 {
     constexpr auto liveSize = 2 * descriptorSize;
@@ -266,5 +421,121 @@ std::optional<Bytes> moveXpPeHeader(const Bytes& image, const Pe& pe, const Sect
     put32(candidate, data.header + 16 - shift, length - dataOffset);
     put32(candidate, pe.optional + 8 - shift, length - dataOffset);
     return candidate;
+}
+
+std::optional<Bytes> searchXpImportLayout(const Bytes& image, const Pe& pe, const Section& text,
+    const Section& data, std::span<const ImportName> importsToPlace, Offset writableExtent)
+{
+    constexpr auto liveSize = 2 * descriptorSize;
+    constexpr auto descriptorBytes = 3 * descriptorSize;
+    constexpr Offset dosHint = 2;
+    constexpr Offset dosSpelling = 4;
+    const auto iatDir = pe.directory(iat);
+    const auto reloc = pe.directory(relocations);
+    if (pe.plus || pe.sections.size() != 2 || importsToPlace.empty() || importsToPlace.size() > 16 ||
+        u32(image, pe.optional + 32) != pageAlignment || text.rva != pageAlignment ||
+        text.rawSize != fileAlignment || text.rawEnd() != data.offset ||
+        iatDir.size < 8 || reloc.size == 0 || reloc.end() > pe.headers)
+    {
+        return std::nullopt;
+    }
+    const auto end = std::ranges::max(importsToPlace, {}, &ImportName::end).end;
+    if (end > data.end() || data.end() - end > 3 || !isPadding(image, data.fileOffset(end), data.end() - end))
+    {
+        return std::nullopt;
+    }
+    for (Offset index = 0; index < pe.directoryCount; ++index)
+    {
+        if (index != imports && index != relocations && index != iat && u64(image, pe.directories + 8 * index))
+        {
+            return std::nullopt;
+        }
+    }
+
+    const auto descriptor = pe.headers - liveSize;
+    const auto iatOffset = data.fileOffset(iatDir.rva);
+    const auto finalThunk = data.fileOffset(iatDir.end()) - 8;
+    std::vector<XpImportName> names;
+    NameMask last = 0;
+    for (const auto& entry : importsToPlace)
+    {
+        const bool hint = entry.field >= iatOffset;
+        const auto prefix = hint ? 2 : 0;
+        const auto field = hint ? entry.field - descriptorBytes : descriptor + entry.field - data.offset;
+        if (entry.field == finalThunk)
+        {
+            last = NameMask{1} << names.size();
+        }
+        names.push_back({field, slice(image, data.fileOffset(entry.start) + prefix, entry.end - entry.start - prefix), hint});
+    }
+    if (!last)
+    {
+        return std::nullopt;
+    }
+
+    auto table = pe.table;
+    auto directories = pe.directoryCount;
+    while (dropEmptyDirectory(image, table, directories))
+    {
+    }
+    const auto headerSize = table - pe.pe + 2 * sectionHeaderSize + reloc.size;
+    const auto textFits = fitNames(names, text.size, text.rawSize);
+    const auto dataFits = fitNames(names, iatDir.end() - data.rva - descriptorBytes, data.rawSize);
+    const auto layout = chooseNameLayout(names, headerSize, descriptor, textFits, text.rawSize,
+        dataFits, data.rawSize, last);
+    if (!layout)
+    {
+        return std::nullopt;
+    }
+    const auto [newPe, code, header, dos, tailNames, dataBytes] = *layout;
+
+    Bytes shifted = image;
+    const Pe shiftedPe(shifted);
+    auto shiftedData = data;
+    shiftedData.size = iatDir.end() - data.rva;
+    moveXpImportDescriptors(shifted, shiftedPe, text, shiftedData);
+    const auto newIat = shiftedPe.directory(iat);
+    const auto oldDescriptor = shiftedPe.directory(imports);
+    if (newIat.rva != iatDir.rva - descriptorBytes || oldDescriptor.rva + 4 != newIat.end())
+    {
+        return std::nullopt;
+    }
+    const auto tail = data.fileOffset(newIat.end());
+    Bytes output(static_cast<std::size_t>(data.offset + (std::max)(dataBytes, tail - data.offset)));
+    // Use the same mapped header and zero-filled descriptor terminator as the existing XP layout.
+    output[0] = 0x4d;
+    output[1] = 0x5a;
+    copyBytes(output, newPe, shifted, pe.pe, table - pe.pe);
+    const auto newTable = newPe + table - pe.pe;
+    copyBytes(output, newTable, shifted, pe.table, 2 * sectionHeaderSize);
+    const auto newReloc = newPe + headerSize - reloc.size;
+    copyBytes(output, newReloc, shifted, reloc.rva, reloc.size);
+    copyBytes(output, descriptor, shifted, data.fileOffset(oldDescriptor.rva), liveSize);
+    copyBytes(output, text.offset, shifted, text.offset, text.size);
+    copyBytes(output, data.offset, shifted, data.offset, tail - data.offset);
+    const auto headerFits = fitNames(names, newReloc + reloc.size, descriptor);
+    writeNames(output, names, textFits, code, text.offset, text.rva);
+    writeNames(output, names, headerFits, header, 0, 0);
+    writeNames(output, names, dataFits, tailNames, data.offset, data.rva);
+    if (dos)
+    {
+        const auto& name = names[std::countr_zero(dos)];
+        copyBytes(output, dosSpelling, name.spelling, 0, name.spelling.size());
+        put32(output, name.field, dosHint);
+    }
+    // With no name tail, the high bytes of the last thunk and the null thunk stay mapped as zeros.
+    output.resize(static_cast<std::size_t>(data.offset + dataBytes));
+    const auto shift = pe.pe - newPe;
+    put32(output, 60, newPe);
+    put16(output, newPe + 20, table - pe.optional);
+    put32(output, pe.directories - shift - 4, directories);
+    put32(output, pe.directoryField(imports) - shift, descriptor);
+    put32(output, pe.directoryField(relocations) - shift, newReloc);
+    put32(output, pe.directoryField(iat) - shift, newIat.rva);
+    put32(output, newTable + 8, textFits[code].end);
+    put32(output, newTable + sectionHeaderSize + 8, writableExtent);
+    put32(output, newTable + sectionHeaderSize + 16, dataBytes);
+    put32(output, pe.optional - shift + 8, dataBytes);
+    return output;
 }
 }

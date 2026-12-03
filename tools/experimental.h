@@ -14,4 +14,6 @@ struct ImportName
 std::optional<Offset> codeOrHeaderRelocationOffset(const Pe& pe, const Section& text);
 Offset moveXpImportDescriptors(Bytes& image, const Pe& pe, const Section& text, Section& data);
 std::optional<Bytes> moveXpPeHeader(const Bytes& image, const Pe& pe, const Section& text, const Section& data);
+std::optional<Bytes> searchXpImportLayout(const Bytes& image, const Pe& pe, const Section& text,
+    const Section& data, std::span<const ImportName> names, Offset writableExtent);
 }

@@ -153,9 +153,20 @@ bool canRemoveNameTail(const Pe& pe, const std::vector<ImportName>& names, std::
         {
             const auto fixup = u16(pe.image, entry);
             const auto rva = block.page + (fixup & 0xfff);
-            if ((fixup >> 12) && rva + pe.pointerSize() > cut && rva < limit)
+            const auto width = pe.pointerSize();
+            if ((fixup >> 12) && rva + width > cut && rva < limit)
             {
                 return false;
+            }
+            // A code reference into the names cannot follow a new name packing automatically.
+            if ((fixup >> 12) == (pe.plus ? 10 : 3) && rva >= text.rva && rva + width <= text.end())
+            {
+                const auto value = pe.pointer(text.fileOffset(rva));
+                const auto base = pe.imageBase();
+                if (value >= base && value - base >= cut && value - base < limit)
+                {
+                    return false;
+                }
             }
         }
     }
@@ -513,6 +524,7 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
 
     // The XP header move can save bytes after section trimming, so compare finished images.
     Bytes best;
+    std::optional<Bytes> searched;
     for (const auto placement : plan.options)
     {
         Bytes image = *compact;
@@ -523,6 +535,18 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
         if (placement != Placement::keep)
         {
             initialized -= moveRelocations(image, candidate, candidateData, placement, plan);
+        }
+        if (writableExtent != 0 && placement == Placement::headers)
+        {
+            const auto names = importNames(candidate, candidateData);
+            const auto cut = candidate.directory(iat).end();
+            if (!names.empty() && names.front().start >= cut &&
+                isPadding(image, candidateData.fileOffset(cut), names.front().start - cut) &&
+                canRemoveNameTail(candidate, names, 0, cut, candidateData.end(),
+                    candidate.directories + 8 * candidate.directoryCount, candidateText, candidateData))
+            {
+                searched = searchXpImportLayout(image, candidate, candidateText, candidateData, names, writableExtent);
+            }
         }
         if (candidateData.name == ".rdata")
         {
@@ -537,6 +561,11 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
         {
             best = std::move(packed);
         }
+    }
+    // Retain the established layout on ties, including its import hints and addresses.
+    if (searched && searched->size() < best.size())
+    {
+        return std::move(*searched);
     }
     return best;
 }

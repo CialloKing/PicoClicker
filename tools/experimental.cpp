@@ -564,7 +564,16 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
     // Retain the established layout on ties, including its import hints and addresses.
     if (searched && searched->size() < best.size())
     {
-        return std::move(*searched);
+        best = std::move(*searched);
+    }
+    if (xp)
+    {
+        const Pe source(input);
+        if (auto packed = packXpFileSection(source, importNames(source, source.sections[1]));
+            packed && packed->size() < best.size())
+        {
+            best = std::move(*packed);
+        }
     }
     return best;
 }

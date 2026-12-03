@@ -223,9 +223,8 @@ HINT_SECTION
     jb .Lstore_word\@
     cmp al, 254
     jae .Lescape_word\@
-    cmp al, 253
-    je .Lzero_pair\@
-    sub al, 246
+    sub al, 247
+    jb .Lzero_pair\@              // Token 246 skips two zero words.
     ror al, 1                      // 0,3,4,6 restore the style bytes 0,0x81,2,3.
     mov ah, 0x50
 .Lstyle_store\@:

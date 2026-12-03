@@ -42,7 +42,7 @@
 .Lignored:
     popad
     xor eax, eax
-    ret 16
+    jmp .Lreturn_dialog
 .Lclosing_dialog:
     push eax
     push esi
@@ -189,6 +189,7 @@
     popad
     push 1
     pop eax
+.Lreturn_dialog:
     ret 16
 #else
     call .Lstatus
@@ -222,10 +223,11 @@
     dec eax                        // SendInput reports at most the two submitted events.
     jg .Ldialog_leave
     js .Lclick_timer_failed
-    lea eax, [edi + .Lclick_pair + .Linput_size]
+    lea ecx, [edi + .Lclick_pair + .Linput_size]
+    inc eax                        // The partial-send result fell through with EAX zero.
     push .Linput_size
+    push ecx
     push eax
-    push 1
     call_import SendInput
 .Lclick_timer_failed:
     load_status_text click_error
@@ -337,7 +339,11 @@
     pop ecx
 .Lset_text:
     push edx
+#ifdef PICOCLICKER_XP
+    push eax                       // WM_SETTEXT does not use wParam.
+#else
     push 0
+#endif
     push 0x0c                      // WM_SETTEXT
     push ecx
     push esi

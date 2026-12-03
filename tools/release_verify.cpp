@@ -228,6 +228,12 @@ void verifyXp(const Pe& pe, Edition edition, const ImportTable& table)
         "Unexpected Windows XP subsystem or imports");
     if (edition == Edition::xpLegacy)
     {
+        constexpr auto protections = IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE | IMAGE_DLLCHARACTERISTICS_NX_COMPAT;
+        require((u16(pe.image, pe.optional + 70) & protections) == protections &&
+            std::ranges::none_of(pe.sections, [](const Section& section)
+            {
+                return (section.flags & IMAGE_SCN_MEM_EXECUTE) && (section.flags & IMAGE_SCN_MEM_WRITE);
+            }), "Unexpected XP Legacy page protections");
         const auto resource = pe.directory(resources);
         require(table.has("SetTimer") && table.has("GetDlgItemInt") && table.has("DialogBoxIndirectParamA") &&
             table.has("KillTimer") && table.has("EndDialog") && !table.has("CreateWaitableTimerW") &&
@@ -314,6 +320,16 @@ void verifyReleaseImage(const Pe& pe, Edition edition, bool x64, bool lld, const
     verifyLayout(pe);
     verifyRelocations(pe);
     auto table = readImports(pe);
+    if (edition == Edition::xpLegacy)
+    {
+        for (auto& library : table.libraries)
+        {
+            if (library == "kernel32" || library == "user32")
+            {
+                library += ".dll";
+            }
+        }
+    }
     std::ranges::sort(table.libraries);
     require(table.libraries == std::vector<std::string>{"kernel32.dll", "user32.dll"}, "Unexpected PE DLL imports");
     if (edition == Edition::xpLite || edition == Edition::xpLegacy)

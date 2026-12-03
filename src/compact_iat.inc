@@ -51,7 +51,7 @@ __imp_\name:
 #ifdef __x86_64__
     .long 0
 #endif
-#ifndef PICOCLICKER_XP
+#ifndef PICOCLICKER_EXPLICIT_IMPORT_HINTS
     HINT_SECTION
     import_hint \name
     .section .idata$5,"dr"

@@ -19,6 +19,9 @@
 .globl __guard_iat_count, __guard_longjmp_count
 #endif
 
+#if defined(__x86_64__) || defined(PICOCLICKER_XP)
+#define PICOCLICKER_EXPLICIT_IMPORT_HINTS
+#endif
 #include "compact_iat.inc"
 
 .Lkernel_iat:
@@ -110,6 +113,27 @@ HINT_SECTION
     import_hint EndDialog
     import_hint KillTimer
 #else
+#ifdef PICOCLICKER_EXPLICIT_IMPORT_HINTS
+// This order lets PicoPE fit the names with less spill into the final code section.
+HINT_SECTION
+    import_hint DispatchMessageA
+    import_hint CreateWaitableTimerExA
+    import_hint MessageBoxA
+    import_hint CancelWaitableTimer
+    import_hint ExitProcess
+    import_hint SendDlgItemMessageA
+    import_hint SetWaitableTimer
+    import_hint RegisterHotKey
+    import_hint WindowFromPoint
+    import_hint GetCursorPos
+    import_hint MsgWaitForMultipleObjectsEx
+    import_hint SendInput
+    import_hint GetAncestor
+    import_hint SetProcessDpiAwarenessContext
+    import_hint TranslateMessage
+    import_hint CreateDialogIndirectParamA
+    import_hint PeekMessageA
+#endif
 .section .idata$7,"dr"
 .Lkernel_name:
     .asciz "KERNEL32.dll"

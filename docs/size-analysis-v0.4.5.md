@@ -629,3 +629,19 @@ Extreme 的回调排列搜索先对 301 种排列汇编，154 种可编码，再
 按控件记录重建 Legacy 对话框的原型逐字节还原了 278 B 模板。结构化数据为 111 B，现用流为 104 B。原型连同新增解码代码打包后为 1,181 B，增加 44 B。另一个试验将入口和回调直接引用 RW 工作区，结合回调重排得到 1,133 B，保留 13 个名称导入、DEP 及独立 RX/RW 节，HIGHLOW 重定位从 4 处增至 6 处。该回调布局单独用于常规 Extreme 时为 873 B。本轮保留共享生产布局，把 1,133 B 样本留作后续研究。
 
 三款默认 XP 成品及两个实验成品都在 Windows XP SP3 x86（Build 2600）通过三轮回归。XP Lite 同时验证了长输入和运行时控件锁定。Legacy 及两个 Extreme 成品在 Windows 10 22H2 通过隔离桌面测试，1,133 B Legacy 也通过此测试。两份 Legacy 的指令仿真在两个加载基址核对了 278 B 对话框和 12 个定时回调用例。XP Lite 未做 Windows 10 管理员会话测试，Windows 7 和 11 本轮未实测。
+
+## v0.4.43 后续体积实测（2026-12-04）
+
+| 版本 | 上轮成品 | 本地成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| XP Legacy x86 | 1,137 B | 1,133 B | 4 B |
+| XP Extreme x86，常规导入 | 863 B | 860 B | 3 B |
+| XP Extreme x86，TinyImport 实验 | 783 B | 782 B | 1 B |
+
+Legacy 的入口和回调直接访问独立的零初始化 RW 工作区，窗口定时消息分支采用适合短跳转的顺序。HIGHLOW 重定位由 4 处增至 6 处，保留 13 个名称导入、DEP 和独立 RX/RW 节。旧版带 XPWS 工作区标记的链接产物仍能逐字节重打包。新版文件头八处区域中，扣除导入名称后只余 12 B，最大连续空位为 5 B，尚未计入 Hint 和对齐开销。
+
+Extreme 对 301 种回调排列逐一尝试汇编和链接，有 100 种得到成品。按 Crinkler 输出排名，单独重排回调得到 861 B。再将回调、原始对话框模板和状态数据分成独立 COFF 节，常规导入降至 860 B，TinyImport 降至 782 B。原始对话框保留 DWORD 对齐。50 次和 10,000 次节排列搜索的两组成品逐字节一致。
+
+现在可用 `PICOCLICKER_XP_EXTREME_REPORT=ON` 生成两个版本各自的压缩报告。同一优化对象使用 Crinkler 2.3 得到 862 B 和 783 B，仓库默认沿用 3.0b。3.0b 的常规压缩头含 `CRC32` 指令，`/TINYHEADER` 使用独立解码器。用没有 SSE4.2 的 Pentium III CPU 模型模拟了 860 B 和 782 B 文件的解压。两者都到达解压后的入口，完整还原 278 B RC 模板并保持四字节对齐。该模拟停在导入解析前，旧硬件未实测。[Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt) [TinyHeader 解码器](https://github.com/runestubbe/Crinkler/blob/v3.0b/source/Crinkler/modules/header22_1k.asm)
+
+1,133 B Legacy、860 B Extreme 和 782 B TinyImport 均通过 Windows XP SP3 x86 三轮功能回归及 Windows 10 22H2 隔离桌面测试。Legacy 还在首选基址和重定位基址逐字节验证了对话框，并通过 12 个定时回调用例。按原布局生成的 867 B Crinkler 2.3 常规导入样本也通过这两套运行测试。九个默认包内成品均通过 PicoPE，其余七款仅有 COFF 时间戳差异。Windows 7 和 11 未实测。

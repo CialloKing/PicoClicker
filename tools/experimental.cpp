@@ -511,9 +511,8 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
     const auto plan = planRelocations(original, original.sections.front(), original.sections[dataIndex],
         writableExtent != 0);
 
-    // Score each relocation placement after moving names and dropping trailing padding.
+    // The XP header move can save bytes after section trimming, so compare finished images.
     Bytes best;
-    Offset bestSize = 0;
     for (const auto placement : plan.options)
     {
         Bytes image = *compact;
@@ -533,11 +532,10 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
         {
             initialized -= moveXpImportDescriptors(image, candidate, candidateText, candidateData);
         }
-        const auto size = trimmedSize(candidateText, candidateData);
-        if (best.empty() || size < bestSize)
+        auto packed = trimPadding(image, candidate, candidateText, candidateData, initialized, writableExtent);
+        if (best.empty() || packed.size() < best.size())
         {
-            bestSize = size;
-            best = trimPadding(image, candidate, candidateText, candidateData, initialized, writableExtent);
+            best = std::move(packed);
         }
     }
     return best;

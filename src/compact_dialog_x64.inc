@@ -160,7 +160,13 @@ DialogProc:
     jz .Ltimer_failed
 .Larm_timer:
     mov r8d, dword ptr [rsp + 48]
-    imul rax, r8, -10000           // The zero-extended period gives a signed 64-bit due time.
+#ifdef PICOCLICKER_WIDE_DIALOG
+    imul eax, r8d, -10000          // Relative due time in units of 100 ns.
+    cdqe
+#else
+    // The zero-extended period gives a signed due time with one instruction.
+    imul rax, r8, -10000
+#endif
     mov qword ptr [rsp + 48], rax
     lea rdx, [rsp + 48]
     xor r9d, r9d

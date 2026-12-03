@@ -20,6 +20,7 @@
 "_DialogProc@16":
 #ifdef PICOCLICKER_XP
     // The frame shares the window, state and IAT across all handled messages.
+    xor eax, eax                    // POPAD restores the unhandled result on both exits.
     pushad
     mov ebp, esp
     mov esi, dword ptr [ebp + 36]
@@ -46,7 +47,6 @@
     jz .Lclick_timer_dispatch
 .Lignored:
     popad
-    xor eax, eax
     jmp .Lreturn_dialog
 .Lclosing_dialog:
     push eax
@@ -192,8 +192,7 @@
 .Ldialog_leave:
     mov esp, ebp                   // Also drops the POINT if GetCursorPos failed.
     popad
-    push 1
-    pop eax
+    inc eax
 .Lreturn_dialog:
     ret 16
 #else
@@ -318,13 +317,9 @@
 #else
     push edx
     mov edx, offset .Lstart
-#endif
     jmp .Ltoggle_label
 .Lshow_stop:
     push edx
-#ifdef PICOCLICKER_XP
-    load_status_text stop_text
-#else
     mov edx, offset .Lstop_label
 #endif
 .Ltoggle_label:
@@ -505,7 +500,9 @@
 #ifdef PICOCLICKER_XP
     or byte ptr [edi + .Lxp_flags], .Lclick_running
     load_status_text on
-    jmp .Lshow_stop
+    push edx
+    load_status_text stop_text
+    jmp .Ltoggle_label
 #else
     inc dword ptr [edi + .Lgeneration]
     load_status_text on

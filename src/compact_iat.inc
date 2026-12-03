@@ -1,3 +1,15 @@
+#ifdef PICOCLICKER_XP_EXTREME
+// Crinkler supplies the import slots from the shared API list.
+.macro import name, stdcall_bytes
+    .macro .Lcall_\name modrm
+        .byte 0xff, \modrm - 0x3e // Change the EBX operand to an absolute IAT slot.
+        .long "__imp__\name@\stdcall_bytes"
+    .endm
+.endm
+
+.macro end_iat
+.endm
+#else
 #ifndef HINT_SECTION
 #define HINT_SECTION .section .idata$6,"dr"
 #endif
@@ -72,4 +84,5 @@ HINT_SECTION
 .p2align 3
 #else
 .p2align 2
+#endif
 #endif

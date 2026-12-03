@@ -1,0 +1,7 @@
+file(SIZE "${INPUT}" xp_extreme_size)
+file(READ "${INPUT}" xp_extreme_signature LIMIT 2 HEX)
+if(NOT xp_extreme_signature STREQUAL "4d5a" OR xp_extreme_size GREATER 1023)
+    message(FATAL_ERROR "Expected an XP Extreme EXE of at most 1023 bytes, got ${xp_extreme_size} bytes")
+endif()
+file(RENAME "${INPUT}" "${OUTPUT}")
+message(STATUS "XP Extreme executable is ${xp_extreme_size} bytes")

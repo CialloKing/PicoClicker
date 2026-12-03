@@ -44,7 +44,9 @@
 #endif
 #ifdef PICOCLICKER_XP
     import GetDlgItemInt, 16
+#ifndef PICOCLICKER_XP_EXTREME
 .Lxp_iat_base:
+#endif
 #endif
     import SendDlgItemMessageA, 20
 #ifndef PICOCLICKER_XP
@@ -75,10 +77,11 @@
     import GetAncestor, 8
 #endif
     end_iat
-#ifdef PICOCLICKER_XP
+#if defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_EXTREME)
 .set .Lxp_state_offset, (. - .Lxp_iat_base) + .Lxp_record_size
 #endif
 
+#ifndef PICOCLICKER_XP_EXTREME
 #ifdef PICOCLICKER_XP
 // Keep slot order independent of the name batches placed in .text and the PE header.
 HINT_SECTION
@@ -106,6 +109,7 @@ HINT_SECTION
 .Luser_name:
     .asciz "USER32.dll"
 #endif
+#endif
 
 #define CREATE_DIALOG_API CreateDialogIndirectParamA
 #define DIALOG_TITLE .Ltitle
@@ -124,7 +128,11 @@ HINT_SECTION
 
 // FirstThunk uses .idata$5. The unused lookup-table contribution can hold
 // read-only data immediately before it. The packer verifies the cookie offset.
+#ifdef PICOCLICKER_XP_EXTREME
+.section .rdata,"dr"
+#else
 .section .idata$4,"dr"
+#endif
 #ifdef __i386__
 .p2align 2
 #else
@@ -158,6 +166,10 @@ HINT_SECTION
 .Lbutton_flags:
     .byte 2, 32, 8                 // MOUSEEVENTF_*DOWN in control ID order.
 .set .Liat_text_size, (. - .Liat_text_begin + __SIZEOF_POINTER__ - 1) & -__SIZEOF_POINTER__
+#ifdef PICOCLICKER_XP_EXTREME
+.p2align 2
+.Lxp_text_base:
+#endif
 .macro load_button_flags
     .set .Lbutton_disp, .Lbutton_flags - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
     .if .Lbutton_disp < -128
@@ -183,6 +195,11 @@ HINT_SECTION
 .p2align 2
 .Ldialog_template:
     .space 2 * .Ldialog_words
+#ifdef PICOCLICKER_XP_EXTREME
+.p2align 2
+_picoRunData:
+    .space .Lxp_state_size
+#endif
 
 // The encoder sizes the DWORD-aligned buffer and stream from the same RC template.
 .macro decode_dialog

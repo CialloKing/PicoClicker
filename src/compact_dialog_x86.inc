@@ -6,6 +6,50 @@
 .set .Lrelease_timer_id, 3
 .set .Lclick_running, 1 << .Lclick_timer_id
 .set .Lhotkey_held, 1 << .Lrelease_timer_id
+
+// Legacy keeps the timer dispatch near the dispatcher for short jumps.
+// Extreme lays out the same handlers for the compressed instruction stream.
+.macro xp_command
+.Lcommand:
+    sub edx, IDC_LEFT
+    cmp edx, IDC_TOGGLE - IDC_LEFT  // BN_CLICKED is zero; EAX stays zero for CDQ.
+    je .Ltoggle_message
+    ja .Lignored
+    // The active click pair continues to use the selection captured at start.
+    mov dword ptr [edi + .Lxp_button], edx
+.endm
+
+.macro xp_hotkey
+.Lhotkey:
+    .if ID_HOTKEY != 1
+        .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
+    .endif
+    dec edx
+    jnz .Lignored
+    cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
+    jne .Lignored
+    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
+    jc .Ldialog_leave
+.Ltoggle_message:
+    jmp .Ltoggle
+.endm
+
+.macro xp_timer_dispatch
+.Lclick_timer_dispatch:
+    lea ecx, [edx - .Lclick_timer_id]
+    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
+    ja .Lignored
+    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
+    bt dword ptr [edi + .Lxp_flags], edx
+    jnc .Ldialog_leave
+    jecxz .Lclick_timer
+    push 0x70                      // VK_F1
+    call_import GetAsyncKeyState
+    test ah, ah                    // The sign bit of the returned SHORT means held.
+    js .Ldialog_leave
+    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
+.endm
+
 #endif
 
 .text
@@ -28,11 +72,10 @@
     mov edx, dword ptr [ebp + 44]   // Keep wParam for the three message paths that use it.
 #ifdef PICOCLICKER_XP_EXTREME
     mov ebx, offset .Lxp_text_base
-    mov edi, offset _picoRunData
 #else
     mov ebx, offset .Lxp_iat_base
-    xp_workspace_address .Lxp_state_disp, .Lxp_state_offset
 #endif
+    mov edi, offset _picoRunData
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
     sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
@@ -53,26 +96,14 @@
     push esi
     call_import EndDialog
     jmp .Ldialog_leave
-.Lcommand:
-    sub edx, IDC_LEFT
-    cmp edx, IDC_TOGGLE - IDC_LEFT  // BN_CLICKED is zero; EAX stays zero for CDQ.
-    je .Ltoggle_message
-    ja .Lignored
-    // The active click pair continues to use the selection captured at start.
-    mov dword ptr [edi + .Lxp_button], edx
+#ifdef PICOCLICKER_XP_EXTREME
+    xp_command
     jmp .Ldialog_leave
-.Lhotkey:
-    .if ID_HOTKEY != 1
-        .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
-    .endif
-    dec edx
-    jnz .Lignored
-    cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
-    jne .Lignored
-    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
-    jc .Ldialog_leave
-.Ltoggle_message:
-    jmp .Ltoggle
+    xp_hotkey
+#else
+    xp_timer_dispatch
+    jmp .Ldialog_leave
+#endif
 .Ldialog_initialize:
 #else
     // One state address serves the leaf writes and the framed callback paths.
@@ -174,19 +205,12 @@
     mov dword ptr [edi + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
-.Lclick_timer_dispatch:
-    lea ecx, [edx - .Lclick_timer_id]
-    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
-    ja .Lignored
-    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
-    bt dword ptr [edi + .Lxp_flags], edx
-    jnc .Ldialog_leave
-    jecxz .Lclick_timer
-    push 0x70                      // VK_F1
-    call_import GetAsyncKeyState
-    test ah, ah                    // The sign bit of the returned SHORT means held.
-    js .Ldialog_leave
-    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
+#ifdef PICOCLICKER_XP_EXTREME
+    xp_timer_dispatch
+#else
+    xp_hotkey
+    xp_command
+#endif
 .Ldialog_leave:
     mov esp, ebp                   // Also drops the POINT if GetCursorPos failed.
     popad

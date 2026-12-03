@@ -77,9 +77,6 @@
     import GetAncestor, 8
 #endif
     end_iat
-#if defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_EXTREME)
-.set .Lxp_state_offset, (. - .Lxp_iat_base) + .Lxp_record_size
-#endif
 
 #ifndef PICOCLICKER_XP_EXTREME
 #ifdef PICOCLICKER_XP
@@ -201,14 +198,13 @@ HINT_SECTION
     .byte 0x8d, 0x53, .Ltext_disp\@
 .endm
 
-#ifdef PICOCLICKER_XP_EXTREME
 .bss
 .p2align 2
+#ifdef PICOCLICKER_XP
 _picoRunData:
     .space .Lxp_state_size
-#else
-.bss
-.p2align 2
+#endif
+#ifndef PICOCLICKER_XP_EXTREME
 .Ldialog_template:
     .space 2 * .Ldialog_words
 #endif

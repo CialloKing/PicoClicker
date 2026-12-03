@@ -16,12 +16,6 @@
 #ifdef PICOCLICKER_XP
 // XP keeps the selected button in the timer slot and only needs the two INPUTs after it.
 .set .Lxp_state_size, .Lclick_pair + 2 * .Linput_size
-// PicoPE adjusts the named displacement after assigning the writable workspace.
-.macro xp_workspace_address operand, displacement
-    .byte 0x8d, 0xbb               // LEA EDI,[EBX+disp32]
-\operand:
-    .long \displacement
-.endm
 #endif
 
 // The dialog manager calls this address, which the assembly builds from its RVA.
@@ -44,9 +38,9 @@
 #define XP_DIALOG_ZERO eax
 #else
 #define XP_DIALOG_ZERO ecx
-    // These PE32 fixups fit in the header and keep the entry instructions shorter.
+    // The template lives in zero-initialized storage. PicoPE preserves its fixup.
     mov ebx, offset .Lxp_iat_base
-    xp_workspace_address .Lxp_template_disp, (.Lxp_state_offset + .Lxp_state_size)
+    mov edi, offset .Ldialog_template
     mov esi, offset .Ldialog_encoding
     // Save the template pointer and reuse ECX for the null arguments and decoder count.
 #endif

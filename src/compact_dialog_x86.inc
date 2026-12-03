@@ -61,20 +61,18 @@
     // The active click pair continues to use the selection captured at start.
     mov dword ptr [edi + .Lxp_button], edx
     jmp .Ldialog_leave
-.Lclick_timer_dispatch:
-    lea ecx, [edx - .Lclick_timer_id]
-    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
-    ja .Lignored
-    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
-    bt dword ptr [edi + .Lxp_flags], edx
-    jnc .Ldialog_leave
-    jecxz .Lclick_timer
-    push 0x70                      // VK_F1
-    call_import GetAsyncKeyState
-    test ah, ah                    // The sign bit of the returned SHORT means held.
-    js .Ldialog_leave
-    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
-    jmp .Ldialog_leave
+.Lhotkey:
+    .if ID_HOTKEY != 1
+        .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
+    .endif
+    dec edx
+    jnz .Lignored
+    cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
+    jne .Lignored
+    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
+    jc .Ldialog_leave
+.Ltoggle_message:
+    jmp .Ltoggle
 .Ldialog_initialize:
 #else
     // One state address serves the leaf writes and the framed callback paths.
@@ -176,19 +174,19 @@
     mov dword ptr [edi + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
-.Lhotkey:
-    .if ID_HOTKEY != 1
-        .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
-    .endif
-    dec edx
-    jnz .Lignored
-    cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
-    jne .Lignored
-    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
-    jc .Ldialog_leave
-.Ltoggle_message:
-    // Keeping this block after initialization brings the toggle within rel8 reach.
-    jmp .Ltoggle
+.Lclick_timer_dispatch:
+    lea ecx, [edx - .Lclick_timer_id]
+    cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
+    ja .Lignored
+    // Ignore queued clicks after KillTimer, and poll F1 only while latched.
+    bt dword ptr [edi + .Lxp_flags], edx
+    jnc .Ldialog_leave
+    jecxz .Lclick_timer
+    push 0x70                      // VK_F1
+    call_import GetAsyncKeyState
+    test ah, ah                    // The sign bit of the returned SHORT means held.
+    js .Ldialog_leave
+    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
 .Ldialog_leave:
     mov esp, ebp                   // Also drops the POINT if GetCursorPos failed.
     popad

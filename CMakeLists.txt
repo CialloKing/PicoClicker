@@ -273,8 +273,7 @@ if(PICOCLICKER_LEGACY)
         set(xp_extreme_exe "${experimental_dir}/PicoClicker-XP-Extreme.exe")
         set(xp_extreme_staging "${experimental_dir}/PicoClicker-XP-Extreme-staging.exe")
         set(xp_extreme_check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
-        # With the raw template before the status strings, 50 order tries find
-        # the same 870-byte image as 10,000 tries with Crinkler 3.0b.
+        # A short search is enough for the current code and resource layout.
         add_custom_command(
             OUTPUT "${xp_extreme_exe}"
             COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${xp_extreme_staging}" /ENTRY:PicoClickerEntry

@@ -645,3 +645,11 @@ Extreme 对 301 种回调排列逐一尝试汇编和链接，有 100 种得到�
 现在可用 `PICOCLICKER_XP_EXTREME_REPORT=ON` 生成两个版本各自的压缩报告。同一优化对象使用 Crinkler 2.3 得到 862 B 和 783 B，仓库默认沿用 3.0b。3.0b 的常规压缩头含 `CRC32` 指令，`/TINYHEADER` 使用独立解码器。用没有 SSE4.2 的 Pentium III CPU 模型模拟了 860 B 和 782 B 文件的解压。两者都到达解压后的入口，完整还原 278 B RC 模板并保持四字节对齐。该模拟停在导入解析前，旧硬件未实测。[Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt) [TinyHeader 解码器](https://github.com/runestubbe/Crinkler/blob/v3.0b/source/Crinkler/modules/header22_1k.asm)
 
 1,133 B Legacy、860 B Extreme 和 782 B TinyImport 均通过 Windows XP SP3 x86 三轮功能回归及 Windows 10 22H2 隔离桌面测试。Legacy 还在首选基址和重定位基址逐字节验证了对话框，并通过 12 个定时回调用例。按原布局生成的 867 B Crinkler 2.3 常规导入样本也通过这两套运行测试。九个默认包内成品均通过 PicoPE，其余七款仅有 COFF 时间戳差异。Windows 7 和 11 未实测。
+
+## Experimental x64 的导入名称布局
+
+靠近 IAT 中央放置常用的 `SendDlgItemMessageA`，让有关的调用共用无位移编码。Experimental x64 使用单条乘法指令计算 64 位相对到期时间，两项合计将成品从 2,389 B 降至 2,385 B。再独立调整导入名称顺序，减少占用代码节尾部的字节，最终成品为 2,375 B。
+
+将 XP 对话框编解码整套用于 Experimental 的试验分别得到 x86 2,008 B 和 x64 2,401 B。只简化零词对解码后仍为 1,994 B 和 2,389 B。x86 导入名称单独调序的试验样本达到 1,991 B，本轮采用 x64 的独立名称顺序。Crinkler 3.0b 的 `/UNALIGNCODE`、`/TEXTPART:YES` 及两者组合都给出与默认构建逐字节相同的两款 Extreme。 [Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
+
+九个本地打包成品通过 PicoPE 和 SHA-256 校验。除 Experimental x64 外，其他成品逐字节相同或仅有 COFF 时间戳差异。Windows 10 22H2 的隔离桌面验证了两款 Experimental 的界面、间隔边界、F1 启停和退出。

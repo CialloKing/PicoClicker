@@ -262,9 +262,9 @@ if(PICOCLICKER_LEGACY)
             COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${xp_extreme_staging}" /ENTRY:PicoClickerEntry
                 /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER
                 "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
-            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${xp_extreme_staging}" "-DOUTPUT=${xp_extreme_exe}"
+            COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${xp_extreme_staging}" "-DOUTPUT=${xp_extreme_exe}"
                 -P "${xp_extreme_check}"
-            DEPENDS "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${xp_extreme_check}"
+            DEPENDS PicoPE "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${xp_extreme_check}"
                 "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
             COMMENT "Linking the optional XP Extreme executable"
             VERBATIM

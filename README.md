@@ -120,3 +120,9 @@ build\release-x64\PicoPE.exe verify xp build\release-xp-x86\PicoClicker-XP-Legac
 ## 许可证
 
 [GNU GPL v3](LICENSE)
+
+### XP Extreme 发布校验
+
+使用 `PicoPE verify xp-extreme <image.exe>` 校验 Crinkler TINYHEADER 的独立布局约束。此检查不解压代码，也不能代替 Windows XP 实机或虚拟机运行验证。
+
+完整九版本打包使用 `PicoPE pack-release --source-commit <hash> --experimental --legacy --extreme`，或给 `cmake/Release.cmake` 增加 `-DINCLUDE_EXTREME=ON`。Extreme 独立选择，从 `build/release-xp-x86` 读取并纳入发布说明及 SHA256SUMS；构建阶段复用同一校验器，失败时不发布暂存文件。

@@ -342,3 +342,26 @@ void verifyReleaseImage(const Pe& pe, Edition edition, bool x64, bool lld, const
     }
 }
 }
+
+namespace pico
+{
+void verifyXpExtreme(ByteView image)
+{
+    // Crinkler TINYHEADER overlaps code and headers, has no section table and
+    // deliberately truncates SizeOfOptionalHeader. Do not construct Pe here.
+    require(image.size() >= 0x80 && image.size() <= 1023, "XP Extreme size must be 128..1023 bytes");
+    require(u16(image, 0) == 0x5a4d && u32(image, 0x3c) == 4 && u32(image, 4) == 0x4550,
+        "Invalid Crinkler tiny PE signature or offset");
+    require(u16(image, 8) == 0x14c && u16(image, 10) == 0 &&
+        u16(image, 24) == 8 && u16(image, 26) == 2 && u16(image, 28) == 0x10b,
+        "Expected sectionless executable x86 Crinkler TINYHEADER");
+    require(u32(image, 0x38) == 0x400000 && u32(image, 0x40) == 4,
+        "Unexpected Crinkler image base or alignment");
+    require(u16(image, 0x60) == 2 && u16(image, 0x62) == 0,
+        "Expected Windows GUI without unsupported DLL characteristics");
+    require(u32(image, 0x2c) < image.size() && u32(image, 0x2c) >= 0x1c,
+        "Crinkler entry point is outside the file");
+    require(u32(image, 0x54) >= image.size() && u32(image, 0x58) <= image.size(),
+        "Invalid Crinkler image or header size");
+}
+}

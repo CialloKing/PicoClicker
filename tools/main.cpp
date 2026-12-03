@@ -24,6 +24,10 @@ pico::Edition parseEdition(std::wstring_view name)
     {
         return pico::Edition::xpLite;
     }
+    if (name == L"xp-extreme")
+    {
+        return pico::Edition::xpExtreme;
+    }
     if (name == L"xp")
     {
         return pico::Edition::xpLegacy;
@@ -35,9 +39,9 @@ void usage(std::ostream& output)
 {
     output << "Usage: PicoPE extract-dialog <raw|words|xp> <input.res> <output>\n"
            << "       PicoPE compact-pe <standard|lite|experimental|xp> <linked.exe> <output.exe>\n"
-           << "       PicoPE verify <standard|lite|experimental|xp-lite|xp> <image.exe>\n"
+           << "       PicoPE verify <standard|lite|experimental|xp-lite|xp|xp-extreme> <image.exe>\n"
            << "       PicoPE pack-release --source-commit <hash> [--root <path>]\n"
-           << "               [--experimental] [--legacy] [--verification-report <path>]\n";
+           << "               [--experimental] [--legacy] [--extreme] [--verification-report <path>]\n";
 }
 
 pico::ReleaseOptions parseReleaseOptions(int argc, wchar_t** argv)
@@ -49,6 +53,10 @@ pico::ReleaseOptions parseReleaseOptions(int argc, wchar_t** argv)
         if (flag == L"--experimental")
         {
             options.experimental = true;
+        }
+        else if (flag == L"--extreme")
+        {
+            options.extreme = true;
         }
         else if (flag == L"--legacy")
         {
@@ -131,8 +139,15 @@ int wmain(int argc, wchar_t** argv)
             const auto edition = parseEdition(argv[2]);
             const bool xp = edition == pico::Edition::xpLite || edition == pico::Edition::xpLegacy;
             const auto image = pico::readFile(argv[3]);
-            const pico::Pe pe(image);
-            pico::verifyReleaseImage(pe, edition, !xp && pe.plus, true);
+            if (edition == pico::Edition::xpExtreme)
+            {
+                pico::verifyXpExtreme(image);
+            }
+            else
+            {
+                const pico::Pe pe(image);
+                pico::verifyReleaseImage(pe, edition, !xp && pe.plus, true);
+            }
             std::cout << "Verified " << pico::utf8(argv[3]) << " (" << image.size() << " bytes)\n";
             return 0;
         }

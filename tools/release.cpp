@@ -24,7 +24,7 @@ struct Target
 
     bool xp() const
     {
-        return edition == Edition::xpLite || edition == Edition::xpLegacy;
+        return edition == Edition::xpLite || edition == Edition::xpLegacy || edition == Edition::xpExtreme;
     }
 
     const char* arch() const
@@ -42,6 +42,7 @@ constexpr Target targets[]
     {Edition::experimental, "PicoClicker-Experimental", "实验性极简版", false, 6 * 1024},
     {Edition::experimental, "PicoClicker-Experimental", "实验性极简版", true, 7680},
     {Edition::xpLite, "PicoClicker-XP-Lite", "XP Lite", false, 6 * 1024},
+    {Edition::xpExtreme, "PicoClicker-XP-Extreme", "XP Extreme", false, 1023},
     {Edition::xpLegacy, "PicoClicker-XP-Legacy", "XP Legacy", false, 1394}
 };
 
@@ -300,7 +301,15 @@ Build prepareBuild(const fs::path& root, const Target& target, std::string& rele
             mapImage = folder / (std::string(target.stem) + "-linked.exe");
         }
         const bool lld = toolchain.starts_with("clang-cl ") && toolchain.ends_with(" + LLD");
-        verifyReleaseImage(Pe(bytes), target.edition, target.x64, lld, mapImage);
+        if (target.edition == Edition::xpExtreme)
+        {
+            verifyXpExtreme(bytes);
+            toolchain += " + Crinkler (TINYHEADER)";
+        }
+        else
+        {
+            verifyReleaseImage(Pe(bytes), target.edition, target.x64, lld, mapImage);
+        }
         if (experimental || xp)
         {
             // Structural validation checks the published bytes. Repacking also detects stale builds.
@@ -328,7 +337,7 @@ void packRelease(const ReleaseOptions& options)
     std::size_t xpLiteSize = 0;
     for (const auto& target : targets)
     {
-        if ((target.edition == Edition::experimental && !options.experimental) || (target.xp() && !options.legacy))
+        if ((target.edition == Edition::experimental && !options.experimental) || (target.edition == Edition::xpExtreme ? !options.extreme : (target.xp() && !options.legacy)))
         {
             continue;
         }

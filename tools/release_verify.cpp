@@ -361,7 +361,7 @@ void verifyXpExtreme(ByteView image)
         "Expected Windows GUI without unsupported DLL characteristics");
     require(u32(image, 0x2c) < image.size() && u32(image, 0x2c) >= 0x1c,
         "Crinkler entry point is outside the file");
-    require(u32(image, 0x54) >= image.size() && u32(image, 0x58) <= image.size(),
+    require(u32(image, 0x54) >= image.size() && u32(image, 0x54) <= 0x7fc00000 && u32(image, 0x58) <= image.size(),
         "Invalid Crinkler image or header size");
 }
 }

@@ -39,6 +39,9 @@
     full_import DestroyWindow, 4
     import DispatchMessageW, 4
     import EnableWindow, 8
+#ifdef __x86_64__
+.Lmodern_iat_base:
+#endif
     import GetAncestor, 8
     full_import GetAsyncKeyState, 4
     import GetCursorPos, 4

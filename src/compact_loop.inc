@@ -29,7 +29,7 @@
 ___security_cookie:
     .long INITIAL_COOKIE
 #else
-.set .Liat_base_offset, .Liat_GetAncestor
+.set .Liat_base_offset, .Lmodern_iat_base - .Lkernel_iat
 .p2align 3
 .globl __security_cookie
 __security_cookie:

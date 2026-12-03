@@ -36,7 +36,13 @@
 .Luser_iat:
 #ifndef PICOCLICKER_XP
     import DispatchMessageA, 4
+#ifdef __x86_64__
+// Use the frequent dialog-message import at the center of the disp8 window.
+.Lmodern_iat_base:
+    import SendDlgItemMessageA, 20
+#else
     import GetAncestor, 8
+#endif
 #endif
     import GetCursorPos, 4
 #ifndef PICOCLICKER_XP
@@ -48,7 +54,11 @@
 .Lxp_iat_base:
 #endif
 #endif
+#ifdef __x86_64__
+    import GetAncestor, 8
+#else
     import SendDlgItemMessageA, 20
+#endif
 #ifndef PICOCLICKER_XP
     import SendInput, 12
     import MsgWaitForMultipleObjectsEx, 20

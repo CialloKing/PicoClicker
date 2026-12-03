@@ -39,7 +39,7 @@ PicoClickerEntry:
     .seh_endprologue
 
     // Center the IAT base so every call can use a signed-byte displacement.
-    lea rbx, [rip + __imp_GetAncestor]
+    lea rbx, [rip + .Lmodern_iat_base]
     access_iat_cookie 0x8b, 0x73   // MOV RSI, [RBX+disp8]
     test rsi, rsi
     jz .Lbad_cookie

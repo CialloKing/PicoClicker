@@ -65,7 +65,7 @@ DialogProc:
     .seh_endprologue
 
     // The outgoing argument area ends at 48; the edit buffer and cookie follow it.
-    lea rbx, [rip + __imp_GetAncestor]
+    lea rbx, [rip + .Lmodern_iat_base]
     access_iat_cookie 0x8b, 0x43   // MOV RAX, [RBX+disp8]
     xor rax, rsp
     mov qword ptr [rsp + 48 + .Ledit_space], rax
@@ -160,8 +160,7 @@ DialogProc:
     jz .Ltimer_failed
 .Larm_timer:
     mov r8d, dword ptr [rsp + 48]
-    imul eax, r8d, -10000          // Relative due time in units of 100 ns.
-    cdqe
+    imul rax, r8, -10000           // The zero-extended period gives a signed 64-bit due time.
     mov qword ptr [rsp + 48], rax
     lea rdx, [rsp + 48]
     xor r9d, r9d

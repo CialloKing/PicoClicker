@@ -9,6 +9,14 @@
 
 // Legacy keeps the timer dispatch near the dispatcher for short jumps.
 // Extreme lays out the same handlers for the compressed instruction stream.
+.macro xp_close
+.Lclosing_dialog:
+    push eax
+    push esi
+    call_import EndDialog
+    jmp .Ldialog_leave
+.endm
+
 .macro xp_command
 .Lcommand:
     sub edx, IDC_LEFT
@@ -52,9 +60,14 @@
 
 #endif
 
+#ifdef PICOCLICKER_XP_EXTREME
+// The callback has its own entry point and can be reordered by Crinkler.
+.section .text$callback,"xr"
+#else
 .text
 #ifndef PICOCLICKER_XP
 .p2align 4
+#endif
 #endif
 .globl "_DialogProc@16"
 .def "_DialogProc@16"
@@ -91,16 +104,10 @@
 .Lignored:
     popad
     jmp .Lreturn_dialog
-.Lclosing_dialog:
-    push eax
-    push esi
-    call_import EndDialog
-    jmp .Ldialog_leave
 #ifdef PICOCLICKER_XP_EXTREME
-    xp_command
-    jmp .Ldialog_leave
     xp_hotkey
 #else
+    xp_close
     xp_timer_dispatch
     jmp .Ldialog_leave
 #endif
@@ -206,6 +213,9 @@
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
 #ifdef PICOCLICKER_XP_EXTREME
+    xp_close
+    xp_command
+    jmp .Ldialog_leave
     xp_timer_dispatch
 #else
     xp_hotkey

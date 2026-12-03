@@ -126,18 +126,19 @@ HINT_SECTION
 // FirstThunk uses .idata$5. The unused lookup-table contribution can hold
 // read-only data immediately before it. The packer verifies the cookie offset.
 #ifdef PICOCLICKER_XP_EXTREME
-.section .rdata,"dr"
+// Crinkler can place the dialog independently of the byte-addressed strings.
+.section .rdata$dialog,"dr"
+.p2align 2
+.Ldialog_template:
+    .incbin PICO_DIALOG_TEMPLATE
+.section .rdata$status,"dr"
 #else
 .section .idata$4,"dr"
-#endif
 #ifdef __i386__
 .p2align 2
 #else
 .p2align 3
 #endif
-#ifdef PICOCLICKER_XP_EXTREME
-.Ldialog_template:
-    .incbin PICO_DIALOG_TEMPLATE
 #endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP

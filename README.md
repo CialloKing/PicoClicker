@@ -64,7 +64,7 @@ cmake --preset release-xp-x86 "-DPICOCLICKER_CRINKLER=C:/tools/Crinkler.exe"
 cmake --build --preset release-xp-x86 --target PicoClickerXPExtreme
 ```
 
-独立成品为 `build/release-xp-x86/PicoClicker-XP-Extreme.exe`。XP Legacy 仍随默认 XP 预设构建。极限版使用固定加载基址，且运行时存在同时可写和可执行的页面。870 字节的成品在 VirtualBox 的 Windows XP SP3 x86（Build 2600）中通过三轮功能回归。
+独立成品为 `build/release-xp-x86/PicoClicker-XP-Extreme.exe`。XP Legacy 仍随默认 XP 预设构建。极限版使用固定加载基址，且运行时存在同时可写和可执行的页面。864 字节的成品在 VirtualBox 的 Windows XP SP3 x86（Build 2600）中通过三轮功能回归。
 
 ### 实验性极简版
 
@@ -83,13 +83,13 @@ cmake --build --preset release-x64 --target PicoClickerExperimental
 
 实验版由 Windows 加载器初始化栈保护 Cookie，用同一张表查找和接收导入地址。两种架构都用手写汇编处理窗口回调、等待和点击，x64 带有异常展开信息。打包会裁掉磁盘上最后一个节的填充，并可将部分导入名称和重定位表放入 PE 文件头或代码节的填充区。部分 Windows 版本或 PE 工具可能拒绝该布局。使用 LLVM 22.1.8 的 `llvm-readobj` 检查导入表和重定位时，可读取 `PicoClicker-Experimental-linked.exe`。[Microsoft PE 格式规范](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
 
-## v0.4.41 成品体积
+## v0.4.42 成品体积
 
-下表为 v0.4.41 的成品大小。XP 极限版使用 clang-cl 22.1.8 和 Crinkler 3.0b，其余版本使用 clang-cl 22.1.8 和 LLD。两款 XP 版的回归范围见发布说明。[下载 v0.4.41](https://github.com/CialloKing/PicoClicker/releases/tag/v0.4.41)
+下表为 v0.4.42 的成品大小。XP 极限版使用 clang-cl 22.1.8 和 Crinkler 3.0b，其余版本使用 clang-cl 22.1.8 和 LLD。三款 XP 版的回归范围见发布说明。[下载 v0.4.42](https://github.com/CialloKing/PicoClicker/releases/tag/v0.4.42)
 
 | 架构 | 普通版 | Lite | 实验性极简版 | XP Lite | XP Legacy | XP 极限版 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| x86 | 6,144 字节 | 3,072 字节 | 1,994 字节 | 5,632 字节 | 1,137 字节 | 870 字节 |
+| x86 | 6,144 字节 | 3,072 字节 | 1,994 字节 | 4,608 字节 | 1,137 字节 | 864 字节 |
 | x64 | 7,168 字节 | 3,584 字节 | 2,389 字节 | — | — | — |
 
 ## 发布打包

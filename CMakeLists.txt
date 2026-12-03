@@ -268,10 +268,12 @@ if(PICOCLICKER_LEGACY)
         set(xp_extreme_exe "${experimental_dir}/PicoClicker-XP-Extreme.exe")
         set(xp_extreme_staging "${experimental_dir}/PicoClicker-XP-Extreme-staging.exe")
         set(xp_extreme_check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
+        # With the raw template before the status strings, 50 order tries find
+        # the same 870-byte image as 10,000 tries with Crinkler 3.0b.
         add_custom_command(
             OUTPUT "${xp_extreme_exe}"
             COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${xp_extreme_staging}" /ENTRY:PicoClickerEntry
-                /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER
+                /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50
                 "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
             COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${xp_extreme_staging}" "-DOUTPUT=${xp_extreme_exe}"
                 -P "${xp_extreme_check}"

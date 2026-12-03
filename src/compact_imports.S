@@ -138,6 +138,10 @@ HINT_SECTION
 #else
 .p2align 3
 #endif
+#ifdef PICOCLICKER_XP_EXTREME
+.Ldialog_template:
+    .incbin PICO_DIALOG_TEMPLATE
+#endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP
 #ifdef PICOCLICKER_XP_EXTREME
@@ -169,10 +173,12 @@ HINT_SECTION
 // Both callbacks index these flags from their IAT base; the cookie stays aligned.
 .Lbutton_flags:
     .byte 2, 32, 8                 // MOUSEEVENTF_*DOWN in control ID order.
-.set .Liat_text_size, (. - .Liat_text_begin + __SIZEOF_POINTER__ - 1) & -__SIZEOF_POINTER__
 #ifdef PICOCLICKER_XP_EXTREME
-.p2align 2
+// This base is only used for byte reads, so the template needs the only alignment.
 .Lxp_text_base:
+.set .Liat_text_size, .Lxp_text_base - .Liat_text_begin
+#else
+.set .Liat_text_size, (. - .Liat_text_begin + __SIZEOF_POINTER__ - 1) & -__SIZEOF_POINTER__
 #endif
 .macro load_button_flags
     .set .Lbutton_disp, .Lbutton_flags - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
@@ -196,10 +202,6 @@ HINT_SECTION
 .endm
 
 #ifdef PICOCLICKER_XP_EXTREME
-// Crinkler compresses the original template along with the program.
-.p2align 2
-.Ldialog_template:
-    .incbin PICO_DIALOG_TEMPLATE
 .bss
 .p2align 2
 _picoRunData:

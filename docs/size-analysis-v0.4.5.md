@@ -595,3 +595,21 @@ Extreme 直接把 RC 生成的 278 B 模板交给 Crinkler，删掉启动解码�
 | XP Lite x86 | `.rdata` | 132 B |
 
 默认 XP 成品在 VirtualBox 的 Windows XP SP3 x86（Build 2600）中通过三轮功能回归，在 Windows 10 22H2 通过隔离桌面冒烟。Legacy 另在首选加载地址和偏移 `0x20000` 的地址验证了 278 B 模板逐字节还原、13 个名称导入、4 个 HIGHLOW 重定位和 12 个定时回调用例。Windows 11 未实测。
+
+## v0.4.41 后续体积实测（2026-12-03）
+
+| 版本 | v0.4.41 | 本地打包成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| XP Lite x86 | 5,632 B | 4,608 B | 1,024 B |
+| XP Extreme x86 | 870 B | 864 B | 6 B |
+| XP Legacy x86 | 1,137 B | 1,137 B | 0 B |
+
+XP Lite 用已有的 64 B DOS stub 把 PE 和五个节头放进一个 512 B 文件块，链接产物为 5,120 B。发布打包复用 PicoPE 的常规压缩路径，把 188 B 的基址重定位表放入 `.rdata` 原有的对齐空间，成品再少 512 B。原版和成品的代码、导入表、IAT、资源、基址重定位记录及 Load Config 内容逐字节一致，DLL 特征也相同。LLD 22.1.8 拒绝用 `/MERGE` 合并 `.reloc`，所以这一步由 PicoPE 完成。
+
+Extreme 的对照试验覆盖回调块互换、状态字符串顺序、寄存器和等价指令。把 XP 窗口定时消息处理移到公共退出前，让 F1 释放路径顺序执行到返回代码，常规导入成品降至 865 B。Extreme 入口用 EAX 准备空参数，常规导入成品降至 864 B。Crinkler 3.0b 搜索 50 次与 10,000 次的结果逐字节一致。`/TINYHEADER` 会忽略 `/COMPMODE`、`/HASHSIZE` 和 `/HASHTRIES`。[Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
+
+同一份 Extreme 汇编对象单独加 `/TINYIMPORT` 得到 783 B，低于当前常规导入成品 81 B。该样本通过 PicoPE 静态校验、Windows XP SP3 x86 三轮功能回归及 Windows 10 22H2 隔离桌面验证。Windows 7 和 11 本轮没有运行。默认构建继续采用常规导入，因为 TinyImport 的散列冲突情况随系统 DLL 的导出集合而变。[Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
+
+XP Legacy 的 15 个导入名称在现有八个头部区域占了 198 B。区域共 214 B，余下的 16 B 分布于不同空位，部分字节还与导入 Hint 或对齐相关。仅在这些区域重排数据，无法弥补距 1 KiB 的 113 B 差距。窗口回调互换试验的最小成品与基线同为 1,137 B，此布局保留 13 个按名称导入、4 个 HIGHLOW 重定位和独立的 RX、RW 节。
+
+三款默认 XP 成品均在 VirtualBox 的 Windows XP SP3 x86（Build 2600）通过三轮功能回归。XP Lite 另检查了超长输入以及运行期间的控件锁定。普通权限下的 Windows 10 隔离桌面测试无法启动带有管理员清单的 XP Lite，实际 Windows 10 冒烟覆盖 XP Legacy 和 Extreme。Legacy 的指令仿真在首选和偏移 `0x20000` 的地址比对了完整的 278 B 模板，并覆盖了 12 个定时回调用例。其余六个成品重新打包后的体积与 v0.4.41 一致。

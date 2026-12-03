@@ -256,6 +256,7 @@ if(PICOCLICKER_LEGACY)
 
     set(PICOCLICKER_CRINKLER "" CACHE FILEPATH "Crinkler.exe for the optional XP Extreme target")
     option(PICOCLICKER_XP_TINYIMPORT "Enable the separate XP Extreme TinyImport target" OFF)
+    option(PICOCLICKER_XP_EXTREME_REPORT "Write Crinkler compression reports for XP Extreme" OFF)
     if(PICOCLICKER_CRINKLER)
         find_library(PICOCLICKER_XP_KERNEL32 NAMES kernel32 HINTS ENV LIB REQUIRED)
         find_library(PICOCLICKER_XP_USER32 NAMES user32 HINTS ENV LIB REQUIRED)
@@ -281,10 +282,18 @@ if(PICOCLICKER_LEGACY)
             set(exe "${experimental_dir}/${stem}.exe")
             set(staging "${experimental_dir}/${stem}-staging.exe")
             set(check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
+            set(outputs "${exe}")
+            set(report_option)
+            if(PICOCLICKER_XP_EXTREME_REPORT)
+                set(report "${experimental_dir}/${stem}-report.html")
+                list(APPEND outputs "${report}")
+                set(report_option "/REPORT:${report}")
+            endif()
             add_custom_command(
-                OUTPUT "${exe}"
+                OUTPUT ${outputs}
                 COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${staging}" /ENTRY:PicoClickerEntry
-                    /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50 ${ARGN}
+                    /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50
+                    ${report_option} ${ARGN}
                     "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
                 COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${staging}" "-DOUTPUT=${exe}"
                     -P "${check}"
@@ -293,7 +302,7 @@ if(PICOCLICKER_LEGACY)
                 COMMENT "Linking ${stem}"
                 VERBATIM
             )
-            add_custom_target(${target} DEPENDS "${exe}")
+            add_custom_target(${target} DEPENDS ${outputs})
         endfunction()
 
         add_xp_extreme_target(PicoClickerXPExtreme PicoClicker-XP-Extreme)

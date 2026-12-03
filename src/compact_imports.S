@@ -197,6 +197,12 @@ HINT_SECTION
     mov eax, .Ldialog_style
     stosd
     scasd                          // The fresh buffer already has a zero extended style.
+    .if .Ldialog_items >= 0
+        push .Ldialog_items
+        pop eax
+        stosw
+        scasd                      // The default dialog origin is already zero.
+    .endif
 #endif
 .Ldecode_dialog\@:
     xor eax, eax

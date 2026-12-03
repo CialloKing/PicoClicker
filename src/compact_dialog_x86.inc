@@ -31,7 +31,8 @@
     je .Lhotkey
     sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
     je .Lclosing_dialog
-    sub eax, 0x100                 // WM_INITDIALOG - WM_CLOSE
+    dec ah                         // WM_INITDIALOG - WM_CLOSE is exactly 0x100.
+    test eax, eax                  // Compare the whole message, including the high word.
     jz .Ldialog_initialize
     dec eax
     jz .Lcommand
@@ -142,8 +143,8 @@
     push .Lrelease_timer_id
     push esi
     call_import SetTimer
-    test eax, eax
-    jz .Linitial_status
+    xchg eax, ecx
+    jecxz .Lhotkey_unavailable
 #endif
     push 0x70                      // VK_F1
 #ifdef PICOCLICKER_XP
@@ -155,12 +156,17 @@
     push esi
     call_import RegisterHotKey
 #ifdef PICOCLICKER_XP
-.Linitial_status:
-#endif
+    load_status_text f1
+    test eax, eax
+    jnz .Lsave_idle
+.Lhotkey_unavailable:
+    load_status_text busy
+#else
     load_status_text busy
     test eax, eax
     jz .Lsave_idle
     load_status_text f1
+#endif
 .Lsave_idle:
     mov dword ptr [edi + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
@@ -200,8 +206,8 @@
     push esp
     call_import GetCursorPos
     // Both APIs use the same POINT layout. WindowFromPoint pops it by value.
-    test eax, eax
-    jz .Ldialog_leave
+    xchg eax, ecx
+    jecxz .Ldialog_leave
     call_import WindowFromPoint
     push 2                         // GA_ROOT
     push eax
@@ -319,11 +325,12 @@
     pop ecx
 #ifdef PICOCLICKER_XP
     jmp .Lset_text
-.Lstatus_next:
+.Ltimer_failed:
+    load_status_text timer_error
 #else
     call .Lset_text
-#endif
     pop edx
+#endif
 #endif
 .Lstatus:
     push IDC_STATUS
@@ -338,16 +345,14 @@
 #ifdef PICOCLICKER_XP
     // Only the button label path has a second text pointer saved on the frame.
     cmp esp, ebp
-    jne .Lstatus_next
-    jmp .Ldialog_leave
+    je .Ldialog_leave
+    pop edx
+    jmp .Lstatus
 #else
     ret
 #endif
 
 #ifdef PICOCLICKER_XP
-.Ltimer_failed:
-    load_status_text timer_error
-    jmp .Lstatus
 .Lbad_interval:
     load_status_text interval
     jmp .Lstatus
@@ -379,8 +384,8 @@
     push .Lclick_timer_id
     push esi
     call_import SetTimer
-    test eax, eax
-    jz .Ltimer_failed
+    xchg eax, ecx
+    jecxz .Ltimer_failed
 #else
     sub esp, .Ledit_space + 4
     // Keep the edit text on the protected frame and the parsed period in EBP.

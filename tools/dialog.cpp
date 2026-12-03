@@ -43,8 +43,10 @@ std::string encodeDialog(ByteView data, bool xp)
     {
         words.push_back(u16(data, offset));
     }
+    // XP gets its title from the decoded template and only reuses Start as ANSI text.
+    const auto sharedLabels = std::span(labels).last(xp ? 1 : labels.size());
     std::vector<bool> terminators(words.size());
-    for (const auto& [label, literal] : labels)
+    for (const auto& [label, literal] : sharedLabels)
     {
         const auto position = findString(std::span<const std::uint16_t>(words), literal);
         if (position != words.size())
@@ -57,6 +59,7 @@ std::string encodeDialog(ByteView data, bool xp)
     Bytes tokens;
     std::vector<std::size_t> literals;
     int singleLiteral = -1;
+    int inlineItems = -1;
     bool mixedLiterals = false;
     std::size_t begin = 0;
     std::size_t end = words.size();
@@ -65,6 +68,12 @@ std::string encodeDialog(ByteView data, bool xp)
         // The XP decoder writes the style separately. The extended style and tail stay zero.
         require(u32(data, 4) == 0, "The compact XP dialog requires a zero extended style");
         begin = 4;
+        // A short PUSH writes the item count and leaves the zero origin in BSS.
+        if (words[4] <= 127 && words[5] == 0 && words[6] == 0)
+        {
+            inlineItems = words[4];
+            begin += 3;
+        }
         while (end > begin && !terminators[end - 1] && words[end - 1] == 0)
         {
             --end;
@@ -135,11 +144,12 @@ std::string encodeDialog(ByteView data, bool xp)
              << ".set .Ldecode_count, " << (xp ? tokenCount : end - begin) << "\r\n";
     if (xp)
     {
-        assembly << ".set .Ldialog_style, " << u32(data, 0) << "\r\n";
+        assembly << ".set .Ldialog_style, " << u32(data, 0) << "\r\n"
+                 << ".set .Ldialog_items, " << inlineItems << "\r\n";
     }
     std::vector<std::pair<std::size_t, std::string_view>> positions;
     std::ostringstream copies;
-    for (const auto& [label, literal] : labels)
+    for (const auto& [label, literal] : sharedLabels)
     {
         const auto position = findString(ByteView(encoded), literal);
         if (position != encoded.size())

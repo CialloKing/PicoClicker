@@ -151,10 +151,10 @@ HINT_SECTION
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
 #endif
-// Share the timer and input failure text while keeping other feedback distinct.
+// This order compresses better in Extreme and keeps Legacy's offsets short.
+.Linterval:    .asciz "1-60000"
 .Lclick_error:
 .Ltimer_error: .asciz "Err"
-.Linterval:    .asciz "1-60000"
 .Lbusy:        .asciz "Busy"
 .Lf1:          .asciz "F1"
 .Lon:          .asciz "On"

@@ -541,7 +541,6 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
             const auto names = importNames(candidate, candidateData);
             const auto cut = candidate.directory(iat).end();
             if (!names.empty() && names.front().start >= cut &&
-                isPadding(image, candidateData.fileOffset(cut), names.front().start - cut) &&
                 canRemoveNameTail(candidate, names, 0, cut, candidateData.end(),
                     candidate.directories + 8 * candidate.directoryCount, candidateText, candidateData))
             {

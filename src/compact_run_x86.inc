@@ -13,6 +13,19 @@
 .set .Linput_size, 28
 .set .Lselected_button, 68
 .set .Lclosing, 69
+#ifdef PICOCLICKER_XP
+// XP keeps the selected button in the timer slot and only needs the two INPUTs after it.
+.set .Lxp_state_size, .Lclick_pair + 2 * .Linput_size
+// LLVM reserves a disp32 for a label difference. PicoPE adjusts this named byte after packing.
+.macro xp_workspace_address operand, displacement
+    .if (\displacement) > 127
+        .error "XP workspace must be within short LEA reach"
+    .endif
+    .byte 0x8d, 0x7b               // LEA EDI,[EBX+disp8]
+\operand:
+    .byte \displacement
+.endm
+#endif
 
 // The dialog manager calls this address, which the assembly builds from its RVA.
 #ifndef PICOCLICKER_XP
@@ -31,7 +44,7 @@
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
     // These PE32 fixups fit in the header and keep the entry instructions shorter.
     mov ebx, offset .Lxp_iat_base
-    mov edi, offset .Ldialog_template
+    xp_workspace_address .Lxp_template_disp, (.Lxp_state_offset + .Lxp_state_size)
     mov esi, offset .Ldialog_encoding
     // Save the template pointer and reuse ECX for the null arguments and decoder count.
     xor ecx, ecx

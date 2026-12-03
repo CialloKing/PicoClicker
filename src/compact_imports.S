@@ -75,6 +75,9 @@
     import GetAncestor, 8
 #endif
     end_iat
+#ifdef PICOCLICKER_XP
+.set .Lxp_state_offset, (. - .Lxp_iat_base) + .Lxp_record_size
+#endif
 
 #ifdef PICOCLICKER_XP
 // Keep slot order independent of the name batches placed in .text and the PE header.

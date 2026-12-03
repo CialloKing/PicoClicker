@@ -513,6 +513,42 @@ std::optional<Bytes> searchXpImportLayout(const Bytes& image, const Pe& pe, cons
     copyBytes(output, descriptor, shifted, data.fileOffset(oldDescriptor.rva), liveSize);
     copyBytes(output, text.offset, shifted, text.offset, text.size);
     copyBytes(output, data.offset, shifted, data.offset, tail - data.offset);
+    // Older linked images have only alignment padding between the IAT and the first name.
+    // XPWS identifies the two LEA operands and the following zero-initialized runtime storage.
+    const auto prefix = data.fileOffset(iatDir.end());
+    const auto gap = importsToPlace.front().start - iatDir.end();
+    constexpr Offset recordSize = 12;
+    if (gap >= recordSize && u32(image, prefix) == 0x53575058) // "XPWS"
+    {
+        const auto workspace = alignUp((std::max)(data.rva + dataBytes, newIat.end()), 4);
+        const auto afterIat = workspace - newIat.end();
+        if (!isPadding(image, prefix + recordSize, gap - recordSize) ||
+            workspace + gap - recordSize > data.rva + writableExtent)
+        {
+            return std::nullopt;
+        }
+        for (const auto field : {prefix + 4, prefix + 8})
+        {
+            const auto rva = u32(image, field);
+            if (rva < text.rva + 2 || rva >= text.end())
+            {
+                return std::nullopt;
+            }
+            const auto operand = text.fileOffset(rva);
+            const auto oldDisp = image[operand];
+            // LEA EDI,[EBX+disp8] must still reach past all initialized data and the complete IAT.
+            if (u16(image, operand - 2) != 0x7b8d || oldDisp < recordSize ||
+                oldDisp > 127 || oldDisp - recordSize + afterIat > 127)
+            {
+                return std::nullopt;
+            }
+            output[operand] = static_cast<std::uint8_t>(oldDisp - recordSize + afterIat);
+        }
+    }
+    else if (!isPadding(image, prefix, gap))
+    {
+        return std::nullopt;
+    }
     const auto headerFits = fitNames(names, newReloc + reloc.size, descriptor);
     writeNames(output, names, textFits, code, text.offset, text.rva);
     writeNames(output, names, headerFits, header, 0, 0);

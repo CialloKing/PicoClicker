@@ -55,6 +55,15 @@ __imp_\name:
 
 HINT_SECTION
 .p2align 1
+#ifdef PICOCLICKER_XP
+    // The linked image can run directly. PicoPE reads the two operand RVAs before
+    // replacing this zero-filled workspace with the final RW section's virtual tail.
+.Lxp_workspace_record:
+    .ascii "XPWS"
+    .rva .Lxp_state_disp, .Lxp_template_disp
+.set .Lxp_record_size, . - .Lxp_workspace_record
+    .space .Lxp_state_size + 2 * .Ldialog_words
+#endif
 .Lhint_begin:
     .short 0
 

@@ -25,8 +25,8 @@
     mov esi, dword ptr [ebp + 36]
     mov eax, dword ptr [ebp + 40]
     mov edx, dword ptr [ebp + 44]   // Keep wParam for the three message paths that use it.
-    mov edi, offset _picoRunData
     mov ebx, offset .Lxp_iat_base
+    xp_workspace_address .Lxp_state_disp, .Lxp_state_offset
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
     sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.

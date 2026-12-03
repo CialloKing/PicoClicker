@@ -238,6 +238,39 @@ if(PICOCLICKER_LEGACY)
         VERBATIM
     )
     add_custom_target(PicoClickerXPLegacy DEPENDS "${xp_legacy_exe}")
+
+    set(PICOCLICKER_CRINKLER "" CACHE FILEPATH "Crinkler.exe for the optional XP Extreme target")
+    if(PICOCLICKER_CRINKLER)
+        find_library(PICOCLICKER_XP_KERNEL32 NAMES kernel32 HINTS ENV LIB REQUIRED)
+        find_library(PICOCLICKER_XP_USER32 NAMES user32 HINTS ENV LIB REQUIRED)
+        set(xp_extreme_object "${experimental_dir}/PicoClicker-XP-ExtremeAsm.obj")
+        add_custom_command(
+            OUTPUT "${xp_extreme_object}"
+            COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
+                /DPICOCLICKER_XP /DPICOCLICKER_XP_EXTREME "/DPICO_DIALOG_TEMPLATE=\"${xp_dialog_template}\""
+                "/Fo${xp_extreme_object}" "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S"
+            DEPENDS src/compact_imports.S src/compact_loop.inc src/compact_run_x86.inc
+                src/compact_dialog_x86.inc src/compact_cookie.h src/resource.h
+                src/compact_iat.inc src/compact_guard_slots.inc "${xp_dialog_template}"
+            VERBATIM
+        )
+        set(xp_extreme_exe "${experimental_dir}/PicoClicker-XP-Extreme.exe")
+        set(xp_extreme_staging "${experimental_dir}/PicoClicker-XP-Extreme-staging.exe")
+        set(xp_extreme_check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
+        add_custom_command(
+            OUTPUT "${xp_extreme_exe}"
+            COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${xp_extreme_staging}" /ENTRY:PicoClickerEntry
+                /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER
+                "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
+            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${xp_extreme_staging}" "-DOUTPUT=${xp_extreme_exe}"
+                -P "${xp_extreme_check}"
+            DEPENDS "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${xp_extreme_check}"
+                "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
+            COMMENT "Linking the optional XP Extreme executable"
+            VERBATIM
+        )
+        add_custom_target(PicoClickerXPExtreme DEPENDS "${xp_extreme_exe}")
+    endif()
 endif()
 
 if(guard_memcpy_source)

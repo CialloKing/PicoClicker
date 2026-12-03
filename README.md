@@ -55,6 +55,17 @@ cmake --build --preset release-xp-x86
 
 输出包括 `build/release-xp-x86/PicoClicker-XP-Lite.exe` 和 `build/release-xp-x86/PicoClicker-XP-Legacy.exe`。目前仅提供 x86 构建，实测范围以对应版本的发布说明为准。
 
+#### XP 极限版（可选）
+
+XP 极限版复用 XP Legacy 的对话框和连点逻辑，使用 Crinkler 的压缩链接生成独立 EXE。构建检查成品小于 1,024 字节。使用上面的 x86 开发者命令提示符，指定 Crinkler 3.0b 的可执行文件后单独构建。[Crinkler 3.0b](https://github.com/runestubbe/Crinkler/releases/tag/v3.0b)
+
+```bat
+cmake --preset release-xp-x86 "-DPICOCLICKER_CRINKLER=C:/tools/Crinkler.exe"
+cmake --build --preset release-xp-x86 --target PicoClickerXPExtreme
+```
+
+独立成品为 `build/release-xp-x86/PicoClicker-XP-Extreme.exe`。XP Legacy 仍随默认 XP 预设构建。极限版使用固定加载基址，且运行时存在同时可写和可执行的页面。908 字节的样本在 Windows XP 5.1 Build 2600 精简环境通过功能回归。XP SP3 x86 和 Windows 10 仍待实测。
+
 ### 实验性极简版
 
 先运行上面对应架构的 CMake 配置命令，再显式构建 `PicoClickerExperimental`。CMake 会编译并调用 C++ 工具 `PicoPE`，在对应构建目录生成 `PicoClicker-Experimental.exe`。XP Legacy 也使用同一工具。

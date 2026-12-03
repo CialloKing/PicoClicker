@@ -143,38 +143,45 @@ if(PICOCLICKER_LEGACY)
 
     set(legacy_compile_options ${compile_options})
     list(REMOVE_ITEM legacy_compile_options /guard:cf)
-    foreach(legacy_target PicoClickerLegacy)
-        add_executable(${legacy_target} WIN32 src/clicker.c src/clicker.rc)
-        set_target_properties(${legacy_target} PROPERTIES
-            C_STANDARD 11
-            C_STANDARD_REQUIRED YES
-            C_EXTENSIONS NO
-            MSVC_RUNTIME_LIBRARY MultiThreaded
-        )
-        target_compile_definitions(${legacy_target} PRIVATE
-            WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
-            PICOCLICKER_LITE PICOCLICKER_LEGACY
-        )
-        set_target_properties(${legacy_target} PROPERTIES OUTPUT_NAME PicoClicker-XP-Lite)
-        target_compile_options(${legacy_target} PRIVATE
-            "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>"
-        )
-        target_link_options(${legacy_target} PRIVATE
-            /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
-            /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
-            /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
-        )
-        target_link_libraries(${legacy_target} PRIVATE kernel32 user32 libcmt libvcruntime)
-        if(dos_stub)
-            # With the short DOS stub, all five section headers fit in one file block.
-            target_link_options(${legacy_target} PRIVATE "/STUB:${dos_stub}")
-            set_property(TARGET ${legacy_target} APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
-        endif()
-    endforeach()
-
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_LINKER_TYPE STREQUAL "LLD")
-        message(FATAL_ERROR "The XP Legacy compact image requires clang-cl and LLD.")
+        message(FATAL_ERROR "The XP build requires clang-cl and LLD.")
     endif()
+
+    set(experimental_dir "${CMAKE_CURRENT_BINARY_DIR}")
+    add_executable(PicoClickerXPLiteImage WIN32 src/clicker.c src/clicker.rc src/compact_load_config.c)
+    set_target_properties(PicoClickerXPLiteImage PROPERTIES
+        EXCLUDE_FROM_ALL TRUE
+        OUTPUT_NAME PicoClicker-XP-Lite-linked
+        C_STANDARD 11
+        C_STANDARD_REQUIRED YES
+        C_EXTENSIONS NO
+        MSVC_RUNTIME_LIBRARY MultiThreaded
+    )
+    # The PE32 prefix retains the CRT cookie and SafeSEH fields. Reserve room
+    # to pack the original resource tree and constants in one read-only section.
+    target_compile_definitions(PicoClickerXPLiteImage PRIVATE
+        WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
+        PICOCLICKER_LITE PICOCLICKER_LEGACY PICOCLICKER_MIN_LOAD_CONFIG PICO_RESOURCE_PREFIX=736
+    )
+    target_compile_options(PicoClickerXPLiteImage PRIVATE "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>")
+    target_link_options(PicoClickerXPLiteImage PRIVATE
+        /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
+        /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
+        /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
+        /INCLUDE:_PicoResourcePrefix /MERGE:.rdata=.rpack "/STUB:${dos_stub}"
+    )
+    set_property(TARGET PicoClickerXPLiteImage APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
+    target_link_libraries(PicoClickerXPLiteImage PRIVATE kernel32 user32 libcmt libvcruntime)
+    set(xp_lite_exe "${experimental_dir}/PicoClicker-XP-Lite.exe")
+    add_custom_command(
+        OUTPUT "${xp_lite_exe}"
+        COMMAND "$<TARGET_FILE:PicoPE>" compact-pe standard
+            "$<TARGET_FILE:PicoClickerXPLiteImage>" "${xp_lite_exe}"
+        DEPENDS PicoClickerXPLiteImage PicoPE
+        COMMENT "Packing the XP Lite PE"
+        VERBATIM
+    )
+    add_custom_target(PicoClickerLegacy ALL DEPENDS "${xp_lite_exe}")
 
     add_executable(PicoClickerXPLegacyImage WIN32 src/clicker.c)
     set_target_properties(PicoClickerXPLegacyImage PROPERTIES
@@ -204,7 +211,6 @@ if(PICOCLICKER_LEGACY)
         target_link_options(PicoClickerXPLegacyImage PRIVATE "/STUB:${dos_stub}")
         set_property(TARGET PicoClickerXPLegacyImage APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
     endif()
-    set(experimental_dir "${CMAKE_CURRENT_BINARY_DIR}")
     set(xp_dialog_resource "${experimental_dir}/PicoClicker-XP-LegacyDialog.res")
     set(xp_dialog_template "${experimental_dir}/PicoClicker-XP-LegacyDialog.inc")
     add_custom_command(

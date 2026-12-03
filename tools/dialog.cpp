@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <sstream>
 #include <utility>
 
@@ -60,6 +61,7 @@ std::string encodeDialog(ByteView data, bool xp)
     std::vector<std::size_t> literals;
     int singleLiteral = -1;
     int inlineItems = -1;
+    bool inlineDimensions = false;
     bool mixedLiterals = false;
     std::size_t begin = 0;
     std::size_t end = words.size();
@@ -73,6 +75,12 @@ std::string encodeDialog(ByteView data, bool xp)
         {
             inlineItems = words[4];
             begin += 3;
+            // With the default menu and class, one STOSD and one skip cover four header words.
+            inlineDimensions = words.size() >= 11 && words[9] == 0 && words[10] == 0;
+            if (inlineDimensions)
+            {
+                begin += 4;
+            }
         }
         while (end > begin && !terminators[end - 1] && words[end - 1] == 0)
         {
@@ -88,13 +96,14 @@ std::string encodeDialog(ByteView data, bool xp)
             words[index + 2] == 0 && !terminators[index + 1] && !terminators[index + 2];
         if (xp && twoZeros && (word == 0x5000 || word == 0x5081 || word == 0x5002 || word == 0x5003))
         {
-            // The decoder uses the otherwise unused style slot for the Tab-stop edit.
-            tokens.push_back(static_cast<std::uint8_t>(249 + (word & 3)));
+            // A byte rotation encodes the edit's tab-stop bit alongside the other style bits.
+            tokens.push_back(static_cast<std::uint8_t>(246 + std::rotl(static_cast<std::uint8_t>(word), 1)));
             index += 2;
         }
-        else if (xp && twoZeros && word == 0 && !terminators[index])
+        else if (xp && twoZeros && word == 0)
         {
-            tokens.push_back(248);
+            // The zero token also terminates the shared ANSI Start string.
+            tokens.push_back(0);
             index += 2;
         }
         else if (word == 0 && index + 1 < end && words[index + 1] == 0 &&
@@ -107,7 +116,7 @@ std::string encodeDialog(ByteView data, bool xp)
         {
             tokens.push_back(255);
         }
-        else if (word >= (xp ? 248 : 253))
+        else if (word >= (xp ? 246 : 253) || (xp && word == 0))
         {
             mixedLiterals |= singleLiteral != -1 && singleLiteral != word;
             singleLiteral = word;
@@ -146,6 +155,10 @@ std::string encodeDialog(ByteView data, bool xp)
     {
         assembly << ".set .Ldialog_style, " << u32(data, 0) << "\r\n"
                  << ".set .Ldialog_items, " << inlineItems << "\r\n";
+        if (inlineDimensions)
+        {
+            assembly << ".set .Ldialog_dimensions, " << u32(data, 14) << "\r\n";
+        }
     }
     std::vector<std::pair<std::size_t, std::string_view>> positions;
     std::ostringstream copies;

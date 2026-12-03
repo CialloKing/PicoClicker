@@ -206,25 +206,27 @@ HINT_SECTION
         stosw
         scasd                      // The default dialog origin is already zero.
     .endif
+    .ifdef .Ldialog_dimensions
+        mov eax, .Ldialog_dimensions
+        stosd
+        scasd                      // Skip the default menu and class.
+    .endif
+    .if .Ldecode_count             // An empty dialog can be fully described by the inline header.
 #endif
 .Ldecode_dialog\@:
     xor eax, eax
     lodsb
 #ifdef PICOCLICKER_XP
-    cmp al, 248
+    test eax, eax
+    jz .Lstyle_store\@              // Three zero words, including a shared ANSI terminator.
+    cmp al, 246
     jb .Lstore_word\@
     cmp al, 254
     jae .Lescape_word\@
     cmp al, 253
     je .Lzero_pair\@
-    // 248 shares the style token's store/skip path with a zero high word.
-    sub al, 248
-    jz .Lstyle_store\@
-    dec eax                        // 249..252 encode a style high word and two zeros.
-    cmp al, 1
-    jne .Lstyle_high\@
-    or al, 0x80                    // The interval edit uses WS_TABSTOP.
-.Lstyle_high\@:
+    sub al, 246
+    ror al, 1                      // 0,3,4,6 restore the style bytes 0,0x81,2,3.
     mov ah, 0x50
 .Lstyle_store\@:
     stosw
@@ -257,6 +259,9 @@ HINT_SECTION
     stosw
 .Lnext_word\@:
     loop .Ldecode_dialog\@
+#ifdef PICOCLICKER_XP
+    .endif
+#endif
 .endm
 
 #include "compact_loop.inc"

@@ -157,21 +157,36 @@ if(PICOCLICKER_LEGACY)
         C_EXTENSIONS NO
         MSVC_RUNTIME_LIBRARY MultiThreaded
     )
-    # The PE32 prefix retains the CRT cookie and SafeSEH fields. Reserve room
+    # The PE32 prefix retains the stack cookie and SafeSEH fields. Reserve room
     # to pack the original resource tree and constants in one read-only section.
     target_compile_definitions(PicoClickerXPLiteImage PRIVATE
         WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0501
-        PICOCLICKER_LITE PICOCLICKER_LEGACY PICOCLICKER_MIN_LOAD_CONFIG PICO_RESOURCE_PREFIX=736
+        PICOCLICKER_LITE PICOCLICKER_LEGACY PICOCLICKER_XP_LITE PICOCLICKER_ASM_RUN
+        PICOCLICKER_MIN_LOAD_CONFIG PICO_RESOURCE_PREFIX=736
     )
     target_compile_options(PicoClickerXPLiteImage PRIVATE "$<$<COMPILE_LANGUAGE:C>:${legacy_compile_options}>")
     target_link_options(PicoClickerXPLiteImage PRIVATE
         /MANIFEST:NO /ENTRY:PicoClickerEntry /NODEFAULTLIB
         /OPT:REF /OPT:ICF /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT
         /GUARD:NO /SAFESEH /SUBSYSTEM:WINDOWS,5.01
-        /INCLUDE:_PicoResourcePrefix /MERGE:.rdata=.rpack "/STUB:${dos_stub}"
+        /INCLUDE:_PicoResourcePrefix /INCLUDE:PicoImportDescriptors /MERGE:.rdata=.rpack "/STUB:${dos_stub}"
     )
     set_property(TARGET PicoClickerXPLiteImage APPEND PROPERTY LINK_DEPENDS "${dos_stub}")
     target_link_libraries(PicoClickerXPLiteImage PRIVATE kernel32 user32 libcmt libvcruntime)
+    set(xp_lite_import_source "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_unicode_imports.S")
+    set(xp_lite_imports "${experimental_dir}/PicoClicker-XP-LiteImports")
+    add_custom_command(
+        OUTPUT "${xp_lite_imports}.obj"
+        BYPRODUCTS "${xp_lite_imports}.asm"
+        COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
+            /DPICOCLICKER_LITE /DPICOCLICKER_XP_LITE
+            "/Fo${xp_lite_imports}.obj" "/Fa${xp_lite_imports}.asm" "${xp_lite_import_source}"
+        DEPENDS "${xp_lite_import_source}" src/compact_iat.inc src/compact_guard_slots.inc
+            src/compact_loop.inc src/compact_run_x86.inc src/compact_dialog_x86.inc
+            src/compact_cookie.h src/resource.h
+        VERBATIM
+    )
+    target_sources(PicoClickerXPLiteImage PRIVATE src/compact_lite_ui.c "${xp_lite_imports}.obj")
     set(xp_lite_exe "${experimental_dir}/PicoClicker-XP-Lite.exe")
     add_custom_command(
         OUTPUT "${xp_lite_exe}"

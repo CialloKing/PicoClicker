@@ -22,6 +22,8 @@
 .set .Liat_base_offset, .Liat_SendDlgItemMessageA
 .set .Lcookie_disp, -.Liat_base_offset
 .set .Lhotkey_status_offset, 5
+#elif defined(PICOCLICKER_XP_LITE)
+.set .Liat_base_offset, 0
 #else
 #ifdef __i386__
 .set .Liat_base_offset, 0
@@ -41,6 +43,16 @@ __security_cookie:
     .error "The stack cookie must be within 128 bytes before the IAT base"
 .endif
 #endif
+#endif
+
+#if defined(__i386__) && !defined(PICOCLICKER_XP)
+.macro x86_cookie instruction, reg
+#ifdef PICOCLICKER_XP_LITE
+    \instruction \reg, dword ptr [___security_cookie]
+#else
+    \instruction \reg, dword ptr [ebx + .Lcookie_disp]
+#endif
+.endm
 #endif
 
 #ifdef __x86_64__
@@ -107,7 +119,7 @@ __security_cookie:
 #ifndef PICOCLICKER_XP
 .Lcheck_cookie:
 #ifdef __i386__
-    cmp ecx, dword ptr [ebx + .Lcookie_disp]
+    x86_cookie cmp, ecx
 #else
     // SUB compares the full cookie and leaves RCX zero on success for DialogProc.
     access_iat_cookie 0x2b, 0x4b   // SUB RCX, [RBX+disp8]
@@ -116,7 +128,7 @@ __security_cookie:
 .Lguard_check_fallback:
     ret
 .Lcookie_failed:
-#ifdef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP_LITE
     push 13                        // Avoid the Vista-era fast-fail instruction on XP.
     call_import ExitProcess
 #else

@@ -97,7 +97,7 @@
 .section .text$callback,"xr"
 #else
 .text
-#ifndef PICOCLICKER_XP
+#if !defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_LITE)
 .p2align 4
 #endif
 #endif
@@ -163,9 +163,29 @@
     jz .Ldialog_enter
     dec eax
     jz .Lcommand
+#ifdef PICOCLICKER_XP_LITE
+    dec eax
+    dec eax
+    jz .Lhotkey_release            // WM_TIMER is two past WM_COMMAND.
+#endif
 .Lignored:
     xor eax, eax
     ret 16
+#ifdef PICOCLICKER_XP_LITE
+.Lhotkey_release:
+    cmp dword ptr [esp + 12], ID_HOTKEY_RELEASE_TIMER
+    jne .Lignored
+    test byte ptr [edx + .Lselected_button], 1
+    jz .Lignored
+    push edx
+    push 0x70                      // VK_F1
+    call dword ptr ["__imp__GetAsyncKeyState@4"]
+    pop edx
+    test ah, ah
+    js .Lignored
+    mov byte ptr [edx + .Lselected_button], 0
+    jmp .Lhandled
+#endif
 .Lclosing_dialog:
     // The custom loop exits after this callback returns.
     mov byte ptr [edx + .Lclosing], 1
@@ -195,6 +215,11 @@
     jne .Lignored
     cmp dword ptr [esp + 16], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
+#ifdef PICOCLICKER_XP_LITE
+    // Wide dialogs read the radio controls, leaving this state byte for F1.
+    bts dword ptr [edx + .Lselected_button], 0
+    jc .Lhandled
+#endif
 .Ltoggle_message:
     mov al, 1
 .Ldialog_enter:
@@ -225,7 +250,7 @@
     jecxz .Lhotkey_unavailable
 #endif
     push 0x70                      // VK_F1
-#ifdef PICOCLICKER_XP
+#if defined(PICOCLICKER_XP) || defined(PICOCLICKER_XP_LITE)
     push 0                         // XP does not support MOD_NOREPEAT.
 #else
     push 0x4000                    // MOD_NOREPEAT
@@ -248,6 +273,24 @@
     jecxz .Lsave_idle
     add edx, .Lhotkey_status_offset
 #endif
+#elif defined(PICOCLICKER_XP_LITE)
+    test eax, eax
+    jz .Lhotkey_busy
+    push 0
+    push 20
+    push ID_HOTKEY_RELEASE_TIMER
+    push esi
+    call_import SetTimer
+    test eax, eax
+    jnz .Lhotkey_ready
+    push ID_HOTKEY
+    push esi
+    call_import UnregisterHotKey
+.Lhotkey_busy:
+    load_status_text busy
+    jmp .Lsave_idle
+.Lhotkey_ready:
+    load_status_text f1
 #else
     load_status_text busy
     test eax, eax
@@ -480,7 +523,7 @@
 #else
     sub esp, .Ledit_space + 4
     // Keep the edit text on the protected frame and the parsed period in EBP.
-    mov eax, dword ptr [ebx + .Lcookie_disp]
+    x86_cookie mov, eax
     xor eax, esp
     mov dword ptr [esp + .Ledit_space], eax
     push esp                       // PUSH saves the buffer address before moving ESP.
@@ -512,11 +555,18 @@
     mov eax, dword ptr [edi + .Ltimer]
     test eax, eax
     jne .Lstart_timer
+#ifdef PICOCLICKER_XP_LITE
+    push eax
+    push eax
+    push eax
+    call_import CreateWaitableTimerW
+#else
     push 0x100002                  // SYNCHRONIZE | TIMER_MODIFY_STATE
     push 2                         // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
     push eax                       // Reuse the zero handle for both optional arguments.
     push eax
     call_import UI_API(CreateWaitableTimerEx)
+#endif
     mov dword ptr [edi + .Ltimer], eax
     test eax, eax
     jnz .Lstart_timer

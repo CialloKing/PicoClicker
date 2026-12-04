@@ -1,6 +1,10 @@
 #include <stddef.h>
 #include <windows.h>
 
+#if !defined(PICOCLICKER_XP_COMPACT) && !defined(PICOCLICKER_XP_LITE)
+#define PICOCLICKER_GUARD_CONFIG
+#endif
+
 #ifndef PICOCLICKER_XP_COMPACT
 extern UINT_PTR __security_cookie;
 #endif
@@ -11,7 +15,7 @@ extern BYTE __safe_se_handler_count;
 #else
 extern volatile PVOID __guard_dispatch_icall_fptr;
 #endif
-#ifndef PICOCLICKER_XP_COMPACT
+#ifdef PICOCLICKER_GUARD_CONFIG
 extern volatile PVOID __guard_check_icall_fptr;
 extern PVOID __guard_fids_table[];
 extern ULONG __guard_fids_count;
@@ -32,7 +36,7 @@ typedef struct
     UINT_PTR securityCookie;
     UINT_PTR handlerTable;
     UINT_PTR handlerCount;
-#ifndef PICOCLICKER_XP_COMPACT
+#ifdef PICOCLICKER_GUARD_CONFIG
     UINT_PTR checkFunction;
     UINT_PTR dispatchFunction;
     UINT_PTR functionTable;
@@ -50,12 +54,12 @@ typedef struct
 #endif
 } LoadConfig;
 
-#ifndef PICOCLICKER_XP_COMPACT
+#ifdef PICOCLICKER_GUARD_CONFIG
 _Static_assert(offsetof(LoadConfig, guardFlags) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, GuardFlags),
     "PE guard flags layout");
 #endif
 #ifdef PICOCLICKER_MIN_LOAD_CONFIG
-#ifdef PICOCLICKER_XP_COMPACT
+#ifndef PICOCLICKER_GUARD_CONFIG
 _Static_assert(sizeof(LoadConfig) == offsetof(IMAGE_LOAD_CONFIG_DIRECTORY, SEHandlerCount) + sizeof(UINT_PTR),
     "PE XP SafeSEH load configuration");
 #else
@@ -83,7 +87,7 @@ const LoadConfig _load_config_used =
 #else
     .dispatchFunction = (UINT_PTR)&__guard_dispatch_icall_fptr,
 #endif
-#ifndef PICOCLICKER_XP_COMPACT
+#ifdef PICOCLICKER_GUARD_CONFIG
     .checkFunction = (UINT_PTR)&__guard_check_icall_fptr,
     .functionTable = (UINT_PTR)__guard_fids_table,
     .functionCount = (UINT_PTR)&__guard_fids_count,

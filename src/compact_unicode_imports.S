@@ -22,7 +22,16 @@
     import CancelWaitableTimer, 4
     full_import CloseHandle, 4
     full_import CreateFileW, 28
+#ifdef PICOCLICKER_XP_LITE
+    import CreateWaitableTimerW, 12
+    // The four seed API names fit in the XP Lite code section's file padding.
+    import GetCurrentProcessId, 0, 1
+    import GetCurrentThreadId, 0, 1
+    import GetSystemTimeAsFileTime, 4, 1
+    import QueryPerformanceCounter, 4, 1
+#else
     import CreateWaitableTimerExW, 16
+#endif
     full_import DeleteFileW, 4
     import ExitProcess, 4
     full_import ExpandEnvironmentStringsW, 12
@@ -43,7 +52,11 @@
 .Lmodern_iat_base:
 #endif
     import GetAncestor, 8
+#ifdef PICOCLICKER_XP_LITE
+    import GetAsyncKeyState, 4
+#else
     full_import GetAsyncKeyState, 4
+#endif
     import GetCursorPos, 4
     import GetDlgItem, 8
     full_import GetKeyNameTextW, 12
@@ -58,7 +71,12 @@
     import RegisterHotKey, 16
     import SendDlgItemMessageW, 20
     import SendInput, 12
+#ifdef PICOCLICKER_XP_LITE
+    import SetTimer, 16
+    import UnregisterHotKey, 8
+#else
     import SetProcessDpiAwarenessContext, 4
+#endif
     full_import SetTimer, 16
     import TranslateMessage, 4
     full_import UnregisterHotKey, 8

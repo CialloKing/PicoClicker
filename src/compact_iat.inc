@@ -27,9 +27,9 @@ PicoImportDescriptors:
     descriptor user
     // LLD appends the null import descriptor.
 
-.macro import_hint name
+.macro import_hint name, begin=.Lhint_begin
     // Reuse preceding bytes for the aligned hint. Windows checks the full name.
-    .if (. - .Lhint_begin) % 2
+    .if (. - \begin) % 2
         .set .Lhint_\name, . - 1
         .byte 0
     .else
@@ -38,7 +38,7 @@ PicoImportDescriptors:
     .asciz "\name"
 .endm
 
-.macro import name, stdcall_bytes
+.macro import name, stdcall_bytes, code_hint=0
 #ifdef __i386__
     .globl "__imp__\name@\stdcall_bytes"
 "__imp__\name@\stdcall_bytes":
@@ -52,8 +52,13 @@ __imp_\name:
     .long 0
 #endif
 #ifndef PICOCLICKER_EXPLICIT_IMPORT_HINTS
-    HINT_SECTION
-    import_hint \name
+    .if \code_hint
+        .section .text$names,"xr"
+        import_hint \name, .Lcode_hint_begin
+    .else
+        HINT_SECTION
+        import_hint \name
+    .endif
     .section .idata$5,"dr"
 #endif
 .endm
@@ -69,6 +74,13 @@ HINT_SECTION
 .p2align 1
 .Lhint_begin:
     .short 0
+
+#ifdef PICOCLICKER_XP_LITE
+.section .text$names,"xr"
+.p2align 1
+.Lcode_hint_begin:
+    .short 0
+#endif
 
 .section .idata$5,"dr"
 #ifdef __x86_64__

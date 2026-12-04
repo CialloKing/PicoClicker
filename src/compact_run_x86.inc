@@ -74,7 +74,48 @@
     // The entry and message loop share their module and IAT bases through ExitProcess.
     mov ebp, offset ___ImageBase
     lea ebx, [ebp + .Lkernel_iat@IMGREL]
-    mov eax, dword ptr [ebx + .Lcookie_disp]
+    x86_cookie mov, eax
+#ifdef PICOCLICKER_XP_LITE
+    // XP leaves the cookie unset. Use the same four inputs as the x86 CRT,
+    // along with the stack address, before creating either protected frame.
+    cmp eax, INITIAL_COOKIE
+    je .Lxp_cookie_seed
+    test eax, 0xffff0000
+    jnz .Linitialize
+.Lxp_cookie_seed:
+    xor eax, eax
+    push eax
+    push eax
+    push esp
+    call_import GetSystemTimeAsFileTime
+    pop edi
+    pop eax
+    xor edi, eax
+    call_import GetCurrentProcessId
+    xor edi, eax
+    call_import GetCurrentThreadId
+    xor edi, eax
+    xor eax, eax
+    push eax
+    push eax
+    push esp
+    call_import QueryPerformanceCounter
+    xor edi, esp
+    pop eax
+    xor edi, eax
+    pop eax
+    xor eax, edi
+    cmp eax, INITIAL_COOKIE
+    jne .Lxp_cookie_bits
+    inc eax
+.Lxp_cookie_bits:
+    test eax, 0xffff0000
+    jnz .Lxp_cookie_ready
+    // Preserve the low half's entropy and reserve a nonzero high half.
+    or eax, 0x47110000
+.Lxp_cookie_ready:
+    mov dword ptr [___security_cookie], eax
+#else
     test eax, eax
     jz .Lbad_cookie
     cmp eax, INITIAL_COOKIE
@@ -88,12 +129,13 @@
     pop ecx
     int 0x29
 #endif
+#endif
 .Linitialize:
     sub esp, 40
     // Timer generation and drain counter, then MSG and the /GS cookie.
     xor eax, esp
     mov dword ptr [esp + 36], eax
-#ifndef PICOCLICKER_XP
+#if !defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_LITE)
     push -4                        // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     call_import SetProcessDpiAwarenessContext
 #endif
@@ -157,7 +199,11 @@
     mov dword ptr [esp], eax
     and eax, 1
     push 4                         // MWMO_INPUTAVAILABLE
+#ifdef PICOCLICKER_XP_LITE
+    push 0x4ff                     // XP's QS_ALLINPUT predates touch and pointer messages.
+#else
     push 0x1cff                    // QS_ALLINPUT
+#endif
     push -1                        // INFINITE
     lea edx, [edi + .Ltimer]
     push edx

@@ -679,3 +679,16 @@ Legacy 的入口从同一个基址访问编码流和两个导入槽，移除一�
 Extreme 对 266 组状态文本排列、基址与位移编码组合做了完整链接，分别比较常规版和 TinyImport 的成品。选中的布局以鼠标标志表为基址，索引表时省去位移字节，文字放在基址两侧。Crinkler 3.0b 比较 50 次与 10,000 次重排时，两款的最终体积各自相同。两款新成品都在 Pentium III 模型下解压到入口，完整还原了四字节对齐的模板。
 
 三款 XP 成品在 QEMU 软件模拟的 Windows XP SP3 x86（Build 2600）中通过三轮回归，并通过 Windows 10 22H2 隔离桌面检查。回归逐字节核对样本，覆盖三种鼠标键、F1 长按、间隔边界和运行中关闭。九款本地成品通过 PicoPE 与 SHA-256 校验，其余七款逐字节一致或仅有 COFF 时间戳差异。
+
+## Experimental 复用 DOS 头保留区
+
+| 版本 | 上轮成品 | 本轮成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| Experimental x86 | 1,991 B | 1,973 B | 18 B |
+| Experimental x64 | 2,375 B | 2,357 B | 18 B |
+
+PicoPE 将代码节尾部的一组导入名放进 DOS 头的 20 B 保留区，保留导入名的对齐和仍被相邻名字共用的终止符。这份自定义 DOS stub 的指令从偏移 48 开始，打包器只复用原本为空且没有 DOS 重定位的保留区。用保留区已有数据或有 DOS 重定位的两种构建输入，复现了旧打包器的逐字节产物。[Microsoft PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#ms-dos-stub-image-only)
+
+新布局让 x86 的 `DispatchMessageA` 和 x64 的 `TranslateMessage` 移入 DOS 头。再通过 393 种 x86、249 种 x64 导入名称顺序的实际打包，x64 额外缩小 1 B。两款产物的导入集合、重定位内容、Load Config、异常展开数据和节权限均已对照，通过 Windows 10 22H2 隔离桌面测试。其余七款打包成品逐字节一致或仅有 COFF 时间戳差异。
+
+另实测 109 组 XP Extreme 的可写状态和只读数据共基址布局。常规版最小仍为 856 B，TinyImport 候选可降至 774 B。这个候选需要把零初始化状态放进压缩数据，本轮保留独立状态区和已回归的 775 B 成品。

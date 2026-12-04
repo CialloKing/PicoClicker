@@ -9,11 +9,11 @@
 DialogProc:
     cmp edx, 0x312                 // WM_HOTKEY
     je .Lhotkey
-    cmp edx, 0x10                  // WM_CLOSE
+    sub edx, 2                     // WM_DESTROY
     je .Lclosing_dialog
-    cmp edx, 2                     // WM_DESTROY
+    sub edx, 0x10 - 2              // WM_CLOSE
     je .Lclosing_dialog
-    sub edx, 0x110                 // WM_INITDIALOG and WM_COMMAND are consecutive.
+    sub edx, 0x110 - 0x10         // WM_INITDIALOG and WM_COMMAND are consecutive.
     jz .Ldialog_enter
     dec edx
     jz .Lcommand
@@ -40,8 +40,7 @@ DialogProc:
     mov byte ptr [rip + picoRunData + .Lselected_button], al
 #endif
 .Lhandled_leaf:
-    xor eax, eax
-    inc al
+    lea eax, [rdx + 1]             // Close, destroy, and handled commands leave EDX zero.
     ret
 .Lhotkey:
     cmp r8, ID_HOTKEY
@@ -89,8 +88,8 @@ DialogProc:
     lea r9d, [rdx + 0x70 - ID_HOTKEY] // VK_F1
     call_import RegisterHotKey
     load_status_text busy
-    test eax, eax
-    jz .Lsave_idle
+    xchg eax, ecx                  // JRCXZ can test the zero-extended BOOL directly.
+    jrcxz .Lsave_idle
     load_status_text f1
 .Lsave_idle:
     mov qword ptr [rdi + .Lidle_status], rdx
@@ -156,8 +155,7 @@ DialogProc:
     call_import UI_API(CreateWaitableTimerEx)
     mov qword ptr [rdi + .Ltimer], rax
     xchg rax, rcx
-    test rcx, rcx
-    jz .Ltimer_failed
+    jrcxz .Ltimer_failed
 .Larm_timer:
     mov r8d, dword ptr [rsp + 48]
 #ifdef PICOCLICKER_WIDE_DIALOG
@@ -173,8 +171,8 @@ DialogProc:
     xorps xmm0, xmm0
     movaps xmmword ptr [rsp + 32], xmm0  // Both stack arguments are zero.
     call_import SetWaitableTimer
-    test eax, eax
-    jz .Ltimer_failed
+    xchg eax, ecx
+    jrcxz .Ltimer_failed
 
 #ifdef PICOCLICKER_WIDE_DIALOG
     mov edx, IDC_MIDDLE

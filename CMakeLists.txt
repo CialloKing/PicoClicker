@@ -267,18 +267,26 @@ if(PICOCLICKER_LEGACY)
             DEPENDS PicoPE "${xp_dialog_resource}"
             VERBATIM
         )
-        set(xp_extreme_object "${experimental_dir}/PicoClicker-XP-ExtremeAsm.obj")
-        add_custom_command(
-            OUTPUT "${xp_extreme_object}"
-            COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
-                /DPICOCLICKER_XP /DPICOCLICKER_XP_EXTREME "/DPICO_DIALOG_TEMPLATE=\"${xp_extreme_dialog}\""
-                "/Fo${xp_extreme_object}" "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S"
-            DEPENDS src/compact_imports.S src/compact_loop.inc src/compact_run_x86.inc
-                src/compact_dialog_x86.inc src/compact_cookie.h src/resource.h
-                src/compact_iat.inc src/compact_guard_slots.inc "${xp_extreme_dialog}"
-            VERBATIM
-        )
-        function(add_xp_extreme_target target stem)
+        function(add_xp_extreme_target target stem tiny_import)
+            # Each import mode favors a different encoding of the mouse input flags.
+            set(compile_option)
+            set(link_option)
+            if(tiny_import)
+                set(compile_option /DPICOCLICKER_XP_TINYIMPORT)
+                set(link_option /TINYIMPORT)
+            endif()
+            set(object "${experimental_dir}/${stem}Asm.obj")
+            add_custom_command(
+                OUTPUT "${object}"
+                COMMAND "${CMAKE_C_COMPILER}" "--target=i686-pc-windows-msvc" /nologo /c
+                    /DPICOCLICKER_XP /DPICOCLICKER_XP_EXTREME ${compile_option}
+                    "/DPICO_DIALOG_TEMPLATE=\"${xp_extreme_dialog}\""
+                    "/Fo${object}" "${CMAKE_CURRENT_SOURCE_DIR}/src/compact_imports.S"
+                DEPENDS src/compact_imports.S src/compact_loop.inc src/compact_run_x86.inc
+                    src/compact_dialog_x86.inc src/compact_cookie.h src/resource.h
+                    src/compact_iat.inc src/compact_guard_slots.inc "${xp_extreme_dialog}"
+                VERBATIM
+            )
             set(exe "${experimental_dir}/${stem}.exe")
             set(staging "${experimental_dir}/${stem}-staging.exe")
             set(check "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckXpExtreme.cmake")
@@ -293,11 +301,11 @@ if(PICOCLICKER_LEGACY)
                 OUTPUT ${outputs}
                 COMMAND "${PICOCLICKER_CRINKLER}" "/OUT:${staging}" /ENTRY:PicoClickerEntry
                     /NODEFAULTLIB /SUBSYSTEM:WINDOWS,5.01 /TINYHEADER /ORDERTRIES:50
-                    ${report_option} ${ARGN}
-                    "${xp_extreme_object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
+                    ${report_option} ${link_option}
+                    "${object}" "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
                 COMMAND "${CMAKE_COMMAND}" "-DPICOPE=$<TARGET_FILE:PicoPE>" "-DINPUT=${staging}" "-DOUTPUT=${exe}"
                     -P "${check}"
-                DEPENDS PicoPE "${xp_extreme_object}" "${PICOCLICKER_CRINKLER}" "${check}"
+                DEPENDS PicoPE "${object}" "${PICOCLICKER_CRINKLER}" "${check}"
                     "${PICOCLICKER_XP_KERNEL32}" "${PICOCLICKER_XP_USER32}"
                 COMMENT "Linking ${stem}"
                 VERBATIM
@@ -305,10 +313,10 @@ if(PICOCLICKER_LEGACY)
             add_custom_target(${target} DEPENDS ${outputs})
         endfunction()
 
-        add_xp_extreme_target(PicoClickerXPExtreme PicoClicker-XP-Extreme)
+        add_xp_extreme_target(PicoClickerXPExtreme PicoClicker-XP-Extreme OFF)
         if(PICOCLICKER_XP_TINYIMPORT)
             # Keep the normal import image available even when testing TinyImport.
-            add_xp_extreme_target(PicoClickerXPExtremeTinyImport PicoClicker-XP-Extreme-TinyImport /TINYIMPORT)
+            add_xp_extreme_target(PicoClickerXPExtremeTinyImport PicoClicker-XP-Extreme-TinyImport ON)
         endif()
     endif()
 endif()

@@ -550,6 +550,13 @@
 #endif
     load_button_flags
 #endif
+#ifdef PICOCLICKER_XP_TINYIMPORT
+    // The INPUTs start zeroed, so only the low byte needs to change.
+    // Crinkler favors these stores with TinyImport.
+    mov byte ptr [CALLBACK_STATE + .Lclick_pair + .Lmouse_flags], al
+    add eax, eax
+    mov byte ptr [CALLBACK_STATE + .Lclick_pair + .Linput_size + .Lmouse_flags], al
+#else
     mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Lmouse_flags], eax
 #ifdef PICOCLICKER_XP_EXTREME
     add al, al                     // The largest release flag is 64. This encoding compresses better.
@@ -557,6 +564,7 @@
     add eax, eax                   // The release flag follows its press flag.
 #endif
     mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
+#endif
 #ifdef PICOCLICKER_XP
 #ifdef PICOCLICKER_XP_EXTREME
     bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lclick_timer_id

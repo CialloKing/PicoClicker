@@ -774,3 +774,11 @@ x86 比较 1,283 组、x64 比较 965 组函数名称顺序。随后对两个 DL
 两种导入模式各链接了 96 组状态区排列和基址、200 组定时器及回调布局，并进一步比较了常规导入的 93 组和 TinyImport 的 85 组等价指令。共用 `SendInput` 的参数压栈未缩短成品。改用 Unicode 消息并复用模板中的 `Start` 标题时，两个最小成品为 856 B 和 775 B。[Microsoft 消息自动转换文档](https://learn.microsoft.com/en-us/windows/win32/intl/automatic-message-translation)
 
 853 B 新版、854 B 对照版和 774 B TinyImport 在 QEMU 的 Windows XP SP3 x86（Build 2600）各通过三轮回归。除间隔边界、实际三键点击、F1 长按、自身窗口过滤、过期定时器和运行中关闭外，本轮增加了点击运行时的五个无效定时器编号，以及两个无效的热键参数。Windows 10 22H2 隔离桌面也通过了新版和 TinyImport 的冒烟测试。九款本地打包成品通过 PicoPE 和 SHA-256 校验，853 B 成品与送测样本逐字节一致。
+
+## XP Legacy 联合布局导入名与热键状态
+
+XP Legacy 从 1,121 B 降至 1,117 B。回调把 `Busy` 和 `F1` 组成连续的字符串对，只加载一次地址。定时器与热键注册成功时，将指针前移 5 B 到 `F1`。PicoPE 将 8 B 字符串对与 13 个函数名和两个 DLL 名一起分配到文件头空位。成品中的 `GetCursorPos` 复用入口 RVA 原本为零的低字节作为终止符。按四字节对齐后，IAT 前的数据从 136 B 降至 132 B。成品有 13 个按名称导入、6 个 HIGHLOW 重定位和独立的 RX、RW 节。[Microsoft PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-idata-section)
+
+分别移动 `F1` 或 `On` 并新增重定位的试验成品都是 1,121 B。`Stop` 在该布局中放不进文件头。使用 `XLATB` 查表也未进一步缩小联合布局的成品。新版打包器重打包旧链接产物得到原来逐字节相同的 1,121 B 成品。另测了标记不同和文件头空间不足的两份输入，组合状态文字在这两份成品中继续由代码节提供，均通过 PicoPE 和 Windows 10 22H2 隔离桌面的常规与 F1 占用测试。
+
+指令仿真在两个加载地址逐字节验证了 278 B 对话框、12 个定时回调用例，以及 F1 注册成功、F1 被占用和释放定时器创建失败时的状态指针。1,117 B 新版及 1,121 B 对照版在 QEMU 的 Windows XP SP3 x86（Build 2600）上各通过三轮功能回归及 F1 占用回归。九款本地打包成品通过 PicoPE 和 SHA-256 校验，1,117 B 成品与送测样本逐字节一致。

@@ -184,8 +184,11 @@ std::optional<Bytes> compactPe(ByteView image, bool codePadding, bool grow, bool
         }
     }
     const auto tableEnd = slot + reloc.size;
+    // A packed resource image can use the space released by its removed section headers.
+    const bool headerRelocations = packResources && tableEnd > space->rawSize &&
+        contains(fileAlignment, removed.header, reloc.size);
     Offset growth = 0;
-    if (tableEnd > space->rawSize)
+    if (!headerRelocations && tableEnd > space->rawSize)
     {
         if (!grow || (hasResources && !packResources) || tableEnd > removed.rva - constants.rva)
         {
@@ -193,7 +196,7 @@ std::optional<Bytes> compactPe(ByteView image, bool codePadding, bool grow, bool
         }
         growth = alignUp(tableEnd, fileAlignment) - constants.rawSize;
     }
-    if (!isPadding(image, space->offset + space->size,
+    if (!headerRelocations && !isPadding(image, space->offset + space->size,
         (std::min)(tableEnd, space->rawSize) - space->size, space->name == ".text"))
     {
         return std::nullopt;
@@ -225,15 +228,23 @@ std::optional<Bytes> compactPe(ByteView image, bool codePadding, bool grow, bool
     Bytes output(static_cast<std::size_t>(removed.offset - shift + growth));
     copyBytes(output, 0, image, 0, fileAlignment);
     copyBytes(output, fileAlignment, image, pe.headers, removed.offset - pe.headers);
-    copyBytes(output, space->offset - shift + slot, image, reloc.offset, reloc.size);
     clearBytes(output, removed.header, fileAlignment - removed.header);
+    if (headerRelocations)
+    {
+        copyBytes(output, removed.header, image, reloc.offset, reloc.size);
+        put32(output, pe.directoryField(relocations), removed.header);
+    }
+    else
+    {
+        copyBytes(output, space->offset - shift + slot, image, reloc.offset, reloc.size);
+        put32(output, space->header + 8, tableEnd);
+        put32(output, space->header + 16, space->rawSize + growth);
+        put32(output, pe.directoryField(relocations), space->rva + slot);
+    }
     put16(output, pe.pe + 6, keptCount);
     put32(output, pe.optional + 8, initialized - removedBytes + growth);
     put32(output, pe.optional + 56, removed.rva);
     put32(output, pe.optional + 60, fileAlignment);
-    put32(output, space->header + 8, tableEnd);
-    put32(output, space->header + 16, space->rawSize + growth);
-    put32(output, pe.directoryField(relocations), space->rva + slot);
     for (std::size_t index = 0; index < keptCount; ++index)
     {
         if (sections[index].offset != 0)

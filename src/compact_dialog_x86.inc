@@ -1,5 +1,12 @@
 .intel_syntax noprefix
 
+#ifdef PICOCLICKER_XP_EXTREME
+// Absolute import calls free EBX to encode the state accesses for Crinkler.
+#define CALLBACK_STATE ebx
+#else
+#define CALLBACK_STATE edi
+#endif
+
 #ifdef PICOCLICKER_XP
 // The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
@@ -24,7 +31,7 @@
     je .Ltoggle_message
     ja .Lignored
     // The active click pair continues to use the selection captured at start.
-    mov dword ptr [edi + .Lxp_button], edx
+    mov dword ptr [CALLBACK_STATE + .Lxp_button], edx
 .endm
 
 .macro xp_hotkey
@@ -36,7 +43,7 @@
     jnz .Lignored
     cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
-    bts dword ptr [edi + .Lxp_flags], .Lrelease_timer_id
+    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lrelease_timer_id
     jc .Ldialog_leave
 .Ltoggle_message:
     jmp .Ltoggle
@@ -48,14 +55,14 @@
     cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
     ja .Lignored
     // Ignore queued clicks after KillTimer, and poll F1 only while latched.
-    bt dword ptr [edi + .Lxp_flags], edx
+    bt dword ptr [CALLBACK_STATE + .Lxp_flags], edx
     jnc .Ldialog_leave
     jecxz .Lclick_timer
     push 0x70                      // VK_F1
     call_import GetAsyncKeyState
     test ah, ah                    // The sign bit of the returned SHORT means held.
     js .Ldialog_leave
-    and byte ptr [edi + .Lxp_flags], ~.Lhotkey_held & 0xff
+    and byte ptr [CALLBACK_STATE + .Lxp_flags], ~.Lhotkey_held & 0xff
 .endm
 
 #endif
@@ -84,17 +91,22 @@
     mov eax, dword ptr [ebp + 40]
     mov edx, dword ptr [ebp + 44]   // Keep wParam for the three message paths that use it.
 #ifdef PICOCLICKER_XP_EXTREME
-    mov ebx, offset .Lxp_text_base
+    mov XP_EXTREME_TEXT_BASE, offset .Lxp_text_base
 #else
     mov ebx, offset .Lxp_iat_base
 #endif
-    mov edi, offset _picoRunData
+    mov CALLBACK_STATE, offset _picoRunData
     cmp eax, 0x312                 // WM_HOTKEY
     je .Lhotkey
     sub eax, 0x10                  // WM_CLOSE also supplies zero for EndDialog.
     je .Lclosing_dialog
-    dec ah                         // WM_INITDIALOG - WM_CLOSE is exactly 0x100.
-    test eax, eax                  // Compare the whole message, including the high word.
+    // WM_INITDIALOG - WM_CLOSE is 0x100. Compare the full message in both encodings.
+#ifdef PICOCLICKER_XP_EXTREME
+    sub eax, 0x100                 // This encoding compresses better with the state accesses.
+#else
+    dec ah
+    test eax, eax
+#endif
     jz .Ldialog_initialize
     dec eax
     jz .Lcommand
@@ -209,7 +221,7 @@
     load_status_text f1
 #endif
 .Lsave_idle:
-    mov dword ptr [edi + .Lidle_status], edx
+    mov dword ptr [CALLBACK_STATE + .Lidle_status], edx
 #ifdef PICOCLICKER_XP
     jmp .Lstatus
 #ifdef PICOCLICKER_XP_EXTREME
@@ -251,7 +263,7 @@
     call_import GetAncestor
     cmp eax, esi
     je .Ldialog_leave
-    lea eax, [edi + .Lclick_pair]
+    lea eax, [CALLBACK_STATE + .Lclick_pair]
     push .Linput_size
     push eax
     push 2
@@ -260,7 +272,7 @@
     jg .Ldialog_leave
     js .Lclick_timer_failed
     // Only the press was sent. Submit the release on its own.
-    lea ecx, [edi + .Lclick_pair + .Linput_size]
+    lea ecx, [CALLBACK_STATE + .Lclick_pair + .Linput_size]
     push .Linput_size
     push ecx
     push 1
@@ -268,11 +280,11 @@
 .Lclick_timer_failed:
     load_status_text click_error
 #endif
-// The helpers share ESI (HWND), EDI (state) and EBX (IAT).
+// The helpers reuse the callback's window, state and import or text base.
 .Lstop:
 #ifdef PICOCLICKER_XP
     // Both XP callers supply a status and stop a running click timer.
-    and byte ptr [edi + .Lxp_flags], ~.Lclick_running & 0xff
+    and byte ptr [CALLBACK_STATE + .Lxp_flags], ~.Lclick_running & 0xff
     push edx
     push .Lclick_timer_id
     push esi
@@ -397,12 +409,12 @@
 #endif
 .Ltoggle:
 #ifdef PICOCLICKER_XP
-    test byte ptr [edi + .Lxp_flags], .Lclick_running
+    test byte ptr [CALLBACK_STATE + .Lxp_flags], .Lclick_running
 #else
     test byte ptr [edi + .Lgeneration], 1
 #endif
     jz .Lread_interval
-    mov edx, dword ptr [edi + .Lidle_status]
+    mov edx, dword ptr [CALLBACK_STATE + .Lidle_status]
     jmp .Lstop
 .Lread_interval:
     // Each start captures the interval and button; edits only affect the next start.
@@ -520,17 +532,21 @@
 .Lsave_button:
 #else
 #ifdef PICOCLICKER_XP
-    mov eax, dword ptr [edi + .Lxp_button]
+    mov eax, dword ptr [CALLBACK_STATE + .Lxp_button]
 #else
     movzx eax, byte ptr [edi + .Lselected_button]
 #endif
     load_button_flags
 #endif
-    mov dword ptr [edi + .Lclick_pair + .Lmouse_flags], eax
+    mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Lmouse_flags], eax
     add eax, eax                   // The release flag follows its press flag.
-    mov dword ptr [edi + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
+    mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
 #ifdef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP_EXTREME
+    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lclick_timer_id
+#else
     or byte ptr [edi + .Lxp_flags], .Lclick_running
+#endif
     load_status_text on
     push edx
     load_status_text stop_text
@@ -544,3 +560,4 @@
 
 
 .att_syntax prefix
+#undef CALLBACK_STATE

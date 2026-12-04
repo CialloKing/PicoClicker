@@ -224,16 +224,19 @@ HINT_SECTION
 // This base is only used for byte reads, so the template needs the only alignment.
 .Lxp_text_base:
 .set .Liat_text_size, .Lxp_text_base - .Liat_text_begin
+#define XP_EXTREME_TEXT_BASE edi
+.set .Ltext_base_rm, 7             // The encoded register number of EDI.
 #else
 .set .Liat_text_size, (. - .Liat_text_begin + __SIZEOF_POINTER__ - 1) & -__SIZEOF_POINTER__
+.set .Ltext_base_rm, 3             // EBX or RBX is the IAT base.
 #endif
 .macro load_button_flags
     .set .Lbutton_disp, .Lbutton_flags - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
     .if .Lbutton_disp < -128
         .error "Mouse button flags must be within 128 bytes before the IAT"
     .endif
-    // MOVZX EAX,[(E/R)BX+(E/R)AX+disp8]. LLVM reserves disp32 for the label difference.
-    .byte 0x0f, 0xb6, 0x44, 0x03, .Lbutton_disp
+    // MOVZX EAX,[base+(E/R)AX+disp8]. LLVM reserves disp32 for the label difference.
+    .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
 .endm
 
 .macro load_status_text name
@@ -245,7 +248,7 @@ HINT_SECTION
 #ifdef __x86_64__
     .byte 0x48
 #endif
-    .byte 0x8d, 0x53, .Ltext_disp\@
+    .byte 0x8d, 0x50 | .Ltext_base_rm, .Ltext_disp\@
 .endm
 
 .bss

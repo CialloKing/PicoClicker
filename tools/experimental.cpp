@@ -10,6 +10,13 @@ namespace
 constexpr Offset dosReserved = 28;
 constexpr Offset dosStubStart = 48;
 
+bool hasDosReservedSpace(const Pe& pe)
+{
+    // The compact DOS stub has no relocations and its instructions start at offset 48.
+    return u16(pe.image, 6) == 0 && u16(pe.image, 8) == dosStubStart / 16 &&
+        isPadding(pe.image, dosReserved, dosStubStart - dosReserved);
+}
+
 std::optional<ImportName> importName(const Pe& pe, Offset field, Offset rva, Offset hintSize,
     const Section& data, Offset iatEnd)
 {
@@ -173,7 +180,18 @@ bool canRemoveNameTail(const Pe& pe, const std::vector<ImportName>& names, std::
     return true;
 }
 
-Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data)
+void writeNameBatch(Bytes& image, const Section& data, std::span<const ImportName> names,
+    Offset end, Offset offset, Offset rva)
+{
+    const auto start = names.front().start;
+    copyBytes(image, offset, image, data.fileOffset(start), end - start);
+    for (const auto& name : names)
+    {
+        put32(image, name.field, rva + name.start - start);
+    }
+}
+
+Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
 {
     const auto reloc = pe.directory(relocations);
     auto& text = pe.sections.front();
@@ -219,16 +237,31 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data)
     {
         return 0;
     }
-    const auto start = names[first].start;
-    auto layout = nameTail(names, first, text, data, text.size);
+    auto dosFirst = first;
+    Offset dosEnd = 0;
+    if (useDosSpace && hasDosReservedSpace(pe))
+    {
+        // Reserve the DOS space before scoring the remaining batches against code padding.
+        while (dosFirst > 0)
+        {
+            const auto& name = names[dosFirst - 1];
+            const auto candidateEnd = (std::max)(dosEnd, name.end);
+            if (dosReserved + (name.start & 1) + candidateEnd - name.start > dosStubStart)
+            {
+                break;
+            }
+            dosEnd = candidateEnd;
+            --dosFirst;
+        }
+    }
+    auto layout = nameTail(names, dosFirst, text, data, text.size);
 
     // Code padding can hold names that did not fit in the header batch.
-    auto codeFirst = first;
+    auto codeFirst = dosFirst;
     Offset candidateEnd = 0;
     Offset codeEnd = 0;
     Offset codeOffset = 0;
-    Offset codeSize = 0;
-    for (auto index = first; index > 0;)
+    for (auto index = dosFirst; index > 0;)
     {
         --index;
         const auto candidateStart = names[index].start;
@@ -246,7 +279,6 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data)
             codeFirst = index;
             codeEnd = candidateEnd;
             codeOffset = candidateOffset;
-            codeSize = candidateSize;
         }
     }
     if (layout.fileSize >= trimmedSize(text, data) ||
@@ -255,6 +287,7 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data)
         return 0;
     }
 
+    const auto start = names[first].start;
     auto target = headerUsed + (start & 1);
     Offset shift = 0;
     while (target + end - start > pe.headers)
@@ -280,22 +313,19 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data)
             put32(image, pe.directoryField(relocations), reloc.rva - shift);
         }
     }
-    copyBytes(image, target, image, data.fileOffset(start), end - start);
-    for (auto index = first; index < names.size(); ++index)
+    const std::span<const ImportName> batches(names);
+    writeNameBatch(image, data, batches.subspan(first), end, target, target);
+    if (dosFirst < first)
     {
-        const auto& name = names[index];
-        put32(image, name.field, target + name.start - start);
+        const auto dosOffset = dosReserved + (names[dosFirst].start & 1);
+        writeNameBatch(image, data, batches.subspan(dosFirst, first - dosFirst), dosEnd, dosOffset, dosOffset);
     }
-    if (codeFirst < first)
+    if (codeFirst < dosFirst)
     {
         const auto codeStart = names[codeFirst].start;
-        copyBytes(image, text.offset + codeOffset, image, data.fileOffset(codeStart), codeEnd - codeStart);
-        for (auto index = codeFirst; index < first; ++index)
-        {
-            const auto& name = names[index];
-            put32(image, name.field, text.rva + codeOffset + name.start - codeStart);
-        }
-        text.size = codeSize;
+        writeNameBatch(image, data, batches.subspan(codeFirst, dosFirst - codeFirst), codeEnd,
+            text.offset + codeOffset, text.rva + codeOffset);
+        text.size = codeOffset + codeEnd - codeStart;
     }
     clearBytes(image, data.fileOffset(layout.cut), data.rawSize - layout.size);
     const auto saved = data.rawSize - layout.rawSize;
@@ -332,9 +362,7 @@ RelocationPlan planRelocations(const Pe& pe, const Section& text, const Section&
         plan.options.push_back(Placement::code);
     }
     // The XP stub's reserved words are separate from DOS relocations and code.
-    if (xp && reloc.size <= dosStubStart - dosReserved && u16(pe.image, 6) == 0 &&
-        u16(pe.image, 8) == dosStubStart / 16 &&
-        isPadding(pe.image, dosReserved, dosStubStart - dosReserved))
+    if (xp && reloc.size <= dosStubStart - dosReserved && hasDosReservedSpace(pe))
     {
         plan.options.push_back(Placement::dos);
     }
@@ -549,7 +577,7 @@ Bytes compactExperimentalPe(ByteView input, bool xp)
         }
         if (candidateData.name == ".rdata")
         {
-            initialized -= moveImportNameTail(image, candidate, candidateData);
+            initialized -= moveImportNameTail(image, candidate, candidateData, !xp);
         }
         if (writableExtent != 0 && placement != Placement::keep)
         {

@@ -1,6 +1,7 @@
 #include "experimental.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <functional>
 #include <limits>
@@ -26,6 +27,12 @@ struct NameSubset
     NameMask last;
 };
 
+struct HeaderHole
+{
+    Offset cursor;
+    Offset end;
+};
+
 struct NameLayout
 {
     Offset pe;
@@ -42,7 +49,8 @@ Offset nameStart(Offset end, bool first, bool hint)
     return hint ? alignUp(end + (first ? 2 : 0), 2) : end;
 }
 
-std::vector<NameSubset> fitNames(std::span<const XpImportName> names, Offset start, Offset limit)
+std::vector<NameSubset> fitNames(std::span<const XpImportName> names, Offset start, Offset limit,
+    bool borrowFirstHint = false)
 {
     std::vector<NameSubset> fits(NameMask{1} << names.size(), {limit + 1, 0});
     fits.front().end = start;
@@ -56,7 +64,8 @@ std::vector<NameSubset> fitNames(std::span<const XpImportName> names, Offset sta
             const auto bit = NameMask{1} << index;
             const auto prefix = subset ^ bit;
             const auto& name = names[index];
-            const auto end = nameStart(fits[prefix].end, prefix == 0, name.hint) + name.spelling.size();
+            const auto end = nameStart(fits[prefix].end, prefix == 0 && !borrowFirstHint, name.hint) +
+                name.spelling.size();
             if (end < fits[subset].end)
             {
                 fits[subset] = {end, bit};
@@ -64,6 +73,84 @@ std::vector<NameSubset> fitNames(std::span<const XpImportName> names, Offset sta
         }
     }
     return fits;
+}
+
+std::optional<std::vector<Offset>> fitXpHeader(std::span<const XpImportName> names,
+    std::span<const HeaderHole> holes, NameMask dos)
+{
+    if (names.size() > 16 || dos == 0)
+    {
+        return std::nullopt;
+    }
+    const auto small = holes.first(holes.size() - 1);
+    const auto& last = holes.back();
+    const auto tail = fitNames(names, last.cursor, last.end, true);
+    std::vector<Offset> offsets(names.size());
+    std::vector<NameMask> choices(small.size());
+    for (std::size_t index = 0; index < small.size(); ++index)
+    {
+        const auto& hole = small[index];
+        for (std::size_t slot = 0; slot < names.size(); ++slot)
+        {
+            const auto& name = names[slot];
+            if (nameStart(hole.cursor, false, name.hint) + name.spelling.size() <= hole.end)
+            {
+                choices[index] |= NameMask{1} << slot;
+            }
+        }
+    }
+    if (!(choices.front() & dos))
+    {
+        return std::nullopt;
+    }
+    // Preserve the single-byte final thunk. The small header holes need at most one
+    // spelling each for this layout. Cache failed combinations before trying another.
+    const auto dosSlot = std::countr_zero(dos);
+    offsets[dosSlot] = nameStart(small.front().cursor, false, names[dosSlot].hint);
+    std::vector<std::vector<bool>> failed(small.size(), std::vector<bool>(tail.size()));
+    const auto assign = [&](auto&& self, std::size_t index, NameMask remaining) -> bool
+    {
+        if (index == small.size())
+        {
+            if (tail[remaining].end > last.end)
+            {
+                return false;
+            }
+            while (remaining)
+            {
+                const auto& fit = tail[remaining];
+                const auto slot = std::countr_zero(fit.last);
+                offsets[slot] = fit.end - names[slot].spelling.size();
+                remaining ^= fit.last;
+            }
+            return true;
+        }
+        if (failed[index][remaining])
+        {
+            return false;
+        }
+        for (auto next = remaining & choices[index]; next; next &= next - 1)
+        {
+            const auto slot = std::countr_zero(next);
+            if (self(self, index + 1, remaining ^ (NameMask{1} << slot)))
+            {
+                offsets[slot] = nameStart(small[index].cursor, false, names[slot].hint);
+                return true;
+            }
+        }
+        if (self(self, index + 1, remaining))
+        {
+            return true;
+        }
+        failed[index][remaining] = true;
+        return false;
+    };
+    const auto remaining = static_cast<NameMask>(tail.size() - 1) ^ dos;
+    if (!assign(assign, 1, remaining))
+    {
+        return std::nullopt;
+    }
+    return offsets;
 }
 
 void writeNames(Bytes& image, std::span<const XpImportName> names, std::span<const NameSubset> fits,
@@ -681,15 +768,10 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
     put32(out, writable + 12, bssRva);
     put32(out, optional + 56, bssRva + alignUp(bss.size, pageAlignment));
 
-    struct Hole
-    {
-        Offset cursor;
-        Offset end;
-    };
     // Image section names, COFF object-file information and the optional
     // header's informational size totals are not used to map PE32 pages.
     // Page-sized virtual extents supply a ninth, zero byte after a section name.
-    Hole holes[] = {{4, pe}, {pe + 8, pe + 20}, {optional + 4, optional + 16},
+    HeaderHole holes[] = {{4, pe}, {pe + 8, pe + 20}, {optional + 4, optional + 16},
         {table, table + 9}, {table + 24, table + 36},
         {writable, writable + 9}, {writable + 24, writable + 36}, {relocStart + reloc.size, descriptors}};
     const auto instructions = slice(linked.image, text.offset, text.size);
@@ -721,9 +803,63 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
         spellings.push_back({name, std::move(bytes), hint});
     }
     std::ranges::stable_sort(spellings, std::greater{}, [](const auto& s) { return s.bytes.size(); });
-    for (auto& s : spellings)
+
+    constexpr std::string_view statusPair("XPSTBusy\0F1\0", 12);
+    constexpr Offset statusTagSize = 4;
+    const auto atTail = [&](std::string_view marker) -> std::optional<Offset>
     {
-        Hole* best = nullptr;
+        const auto match = std::ranges::find_end(instructions, marker);
+        const auto end = static_cast<Offset>(match.end() - instructions.begin());
+        if (!match.empty() && instructions.size() - end <= 3 &&
+            isPadding(instructions, end, instructions.size() - end, true))
+        {
+            return static_cast<Offset>(match.begin() - instructions.begin());
+        }
+        return std::nullopt;
+    };
+    auto codeSize = text.size;
+    Offset statusRva = 0;
+    std::optional<std::vector<Offset>> headerLayout;
+    if (const auto status = atTail(statusPair))
+    {
+        // A spelling can end on the already-zero low byte of the entry RVA or
+        // the first byte of the unbound descriptor. No PE field changes value.
+        auto jointHoles = std::to_array(holes);
+        jointHoles[2].end += out[optional + 16] == 0;
+        jointHoles.back().end += out[descriptors] == 0;
+        std::vector<XpImportName> items;
+        NameMask dos = 0;
+        const auto finalThunk = data.fileOffset(slots.end()) - 8;
+        for (const auto& spelling : spellings)
+        {
+            if (spelling.entry.field == finalThunk && items.size() < 16)
+            {
+                dos = NameMask{1} << items.size();
+            }
+            items.push_back({spelling.entry.field, spelling.bytes, spelling.hint});
+        }
+        const auto statusBytes = slice(instructions, *status + statusTagSize, statusPair.size() - statusTagSize);
+        items.push_back({0, statusBytes, false});
+        if ((headerLayout = fitXpHeader(items, jointHoles, dos)))
+        {
+            statusRva = headerLayout->back();
+            copyBytes(out, statusRva, statusBytes, 0, statusBytes.size());
+            codeSize = *status;
+            out.resize(static_cast<std::size_t>(fileAlignment + codeSize));
+        }
+    }
+
+    for (std::size_t index = 0; index < spellings.size(); ++index)
+    {
+        auto& s = spellings[index];
+        if (headerLayout)
+        {
+            const auto start = (*headerLayout)[index];
+            copyBytes(out, start, s.bytes, 0, s.bytes.size());
+            s.rva = start - (s.hint ? 2 : 0);
+            continue;
+        }
+        HeaderHole* best = nullptr;
         Offset slack = fileAlignment;
         for (auto& hole : holes)
         {
@@ -754,24 +890,18 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
         }
     }
 
-    auto codeSize = text.size;
-    Offset statusRva = 0;
     constexpr std::string_view statusTail("XPSTBusy\0", 9);
-    constexpr Offset statusTagSize = 4;
     constexpr Offset statusSize = statusTail.size() - statusTagSize;
-    const auto marked = std::ranges::find_end(instructions, statusTail);
-    const auto end = static_cast<Offset>(marked.end() - instructions.begin());
-    if (!marked.empty() && instructions.size() - end <= 3 && isPadding(instructions, end, instructions.size() - end, true) &&
-        out.size() == fileAlignment + text.size)
+    if (const auto status = atTail(statusTail); status && out.size() == fileAlignment + text.size)
     {
         // Names have priority. Harvest the tail only when they all fit and a hole remains.
-        const auto hole = std::ranges::find_if(holes, [](const Hole& candidate)
+        const auto hole = std::ranges::find_if(holes, [](const HeaderHole& candidate)
         {
             return candidate.end - candidate.cursor >= statusSize;
         });
         if (hole != std::end(holes))
         {
-            codeSize = static_cast<Offset>(marked.begin() - instructions.begin());
+            codeSize = *status;
             statusRva = hole->cursor;
             copyBytes(out, statusRva, instructions, codeSize + statusTagSize, statusSize);
             out.resize(static_cast<std::size_t>(fileAlignment + codeSize));

@@ -234,15 +234,19 @@
     push esi
     call_import RegisterHotKey
 #ifdef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP_EXTREME
     load_status_text f1
     test eax, eax
     jnz .Lsave_idle
 .Lhotkey_unavailable:
-#ifdef PICOCLICKER_XP_EXTREME
     load_status_text busy
 #else
-    // PicoPE can move the marked string into the file header.
+    xchg eax, ecx
+.Lhotkey_unavailable:
+    // Both failure paths have ECX zero. One relocated address serves both strings.
     mov edx, offset .Lbusy
+    jecxz .Lsave_idle
+    add edx, .Lhotkey_status_offset
 #endif
 #else
     load_status_text busy

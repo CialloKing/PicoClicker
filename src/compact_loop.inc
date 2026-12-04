@@ -21,6 +21,7 @@
 #ifdef PICOCLICKER_XP
 .set .Liat_base_offset, .Liat_SendDlgItemMessageA
 .set .Lcookie_disp, -.Liat_base_offset
+.set .Lhotkey_status_offset, 5
 #else
 #ifdef __i386__
 .set .Liat_base_offset, 0
@@ -96,6 +97,10 @@ __security_cookie:
     .ascii "XPST"
 .Lbusy:
     .asciz "Busy"
+    .if . - .Lbusy != .Lhotkey_status_offset
+        .error "The hotkey status pair must keep its fixed stride"
+    .endif
+    .asciz "F1"
 #endif
 // Both assembly frames check their decoded stack cookie before returning or exiting.
 // A mismatch still terminates through Windows FAST_FAIL_STACK_COOKIE_CHECK.

@@ -207,8 +207,8 @@ HINT_SECTION
 .Ltimer_error: .asciz "Err"
 #ifdef PICOCLICKER_XP_EXTREME
 .Lbusy:        .asciz "Busy"
-#endif
 .Lf1:          .asciz "F1"
+#endif
 .Lon:          .asciz "On"
 .Lstop_text:   .asciz "Stop"
 #else

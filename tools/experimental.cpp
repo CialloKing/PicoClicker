@@ -198,17 +198,17 @@ bool canRemoveNameTail(const Pe& pe, const std::vector<ImportName>& names, std::
 }
 
 void writeNameBatch(Bytes& image, const Section& data, std::span<const ImportName> names,
-    Offset end, Offset offset, Offset rva)
+    Offset end, Offset offset, Offset rva, Offset sharedHint)
 {
     const auto start = names.front().start;
-    copyBytes(image, offset, image, data.fileOffset(start), end - start);
+    copyBytes(image, offset, image, data.fileOffset(start + sharedHint), end - start - sharedHint);
     for (const auto& name : names)
     {
-        put32(image, name.field, rva + name.start - start);
+        put32(image, name.field, rva - sharedHint + name.start - start);
     }
 }
 
-Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
+Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool modern)
 {
     const auto reloc = pe.directory(relocations);
     auto& text = pe.sections.front();
@@ -244,9 +244,20 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     {
     }
     const auto capacity = pe.headers - headerUsed + pe.table - minimumTable;
+    const auto firstSlot = data.fileOffset(pe.directory(iat).rva);
+    const auto sharedHint = [firstSlot, modern](const ImportName& name) -> Offset
+    {
+        // Function names can use the preceding mapped bytes as their hint.
+        // Windows still checks the spelling. DLL names have no hint.
+        return modern && name.field >= firstSlot ? 2 : 0;
+    };
+    const auto batchSize = [&sharedHint](const ImportName& firstName, Offset batchEnd)
+    {
+        return batchEnd - firstName.start - sharedHint(firstName);
+    };
     auto first = names.size();
     // Preserve Hint/Name alignment and any preceding shared terminator.
-    while (first > 1 && end - names[first - 1].start + (names[first - 1].start & 1) <= capacity)
+    while (first > 1 && batchSize(names[first - 1], end) + (names[first - 1].start & 1) <= capacity)
     {
         --first;
     }
@@ -256,7 +267,7 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     }
     auto dosFirst = first;
     Offset dosEnd = 0;
-    if (useDosSpace && hasDosReservedSpace(pe))
+    if (modern && hasDosReservedSpace(pe))
     {
         // Reserve the DOS space before scoring the remaining batches against code padding.
         const auto dosLimit = dosNameLimit(pe);
@@ -264,7 +275,7 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
         {
             const auto& name = names[dosFirst - 1];
             const auto candidateEnd = (std::max)(dosEnd, name.end);
-            if (dosReserved + (name.start & 1) + candidateEnd - name.start > dosLimit)
+            if (dosReserved + (name.start & 1) + batchSize(name, candidateEnd) > dosLimit)
             {
                 break;
             }
@@ -279,13 +290,15 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     Offset candidateEnd = 0;
     Offset codeEnd = 0;
     Offset codeOffset = 0;
+    Offset codeHint = 0;
     for (auto index = dosFirst; index > 0;)
     {
         --index;
         const auto candidateStart = names[index].start;
         candidateEnd = (std::max)(candidateEnd, names[index].end);
         const auto candidateOffset = text.size + ((candidateStart ^ text.size) & 1);
-        const auto candidateSize = candidateOffset + candidateEnd - candidateStart;
+        const auto candidateHint = candidateOffset >= 2 ? sharedHint(names[index]) : 0;
+        const auto candidateSize = candidateOffset + candidateEnd - candidateStart - candidateHint;
         if (candidateSize > text.rawSize)
         {
             break;
@@ -297,6 +310,7 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
             codeFirst = index;
             codeEnd = candidateEnd;
             codeOffset = candidateOffset;
+            codeHint = candidateHint;
         }
     }
     if (layout.fileSize >= trimmedSize(text, data) ||
@@ -306,9 +320,10 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     }
 
     const auto start = names[first].start;
+    const auto headerHint = sharedHint(names[first]);
     auto target = headerUsed + (start & 1);
     Offset shift = 0;
-    while (target + end - start > pe.headers)
+    while (target + batchSize(names[first], end) > pe.headers)
     {
         target -= 8;
         shift += 8;
@@ -332,25 +347,26 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
         }
     }
     const std::span<const ImportName> batches(names);
-    writeNameBatch(image, data, batches.subspan(first), end, target, target);
+    writeNameBatch(image, data, batches.subspan(first), end, target, target, headerHint);
     if (dosFirst < first)
     {
         const auto dosOffset = dosReserved + (names[dosFirst].start & 1);
-        if (dosOffset + dosEnd - names[dosFirst].start > dosStubStart)
+        const auto dosHint = sharedHint(names[dosFirst]);
+        if (dosOffset + batchSize(names[dosFirst], dosEnd) > dosStubStart)
         {
             // Keep the DOS CS and PE pointer intact; only the DOS IP follows the code.
             copyBytes(image, dosExitEndPlacement, dosExitProgram, 0, dosExitProgram.size());
             clearBytes(image, dosStubStart, dosExitEndPlacement - dosStubStart);
             put16(image, dosEntryIp, dosExitEndPlacement - dosStubStart);
         }
-        writeNameBatch(image, data, batches.subspan(dosFirst, first - dosFirst), dosEnd, dosOffset, dosOffset);
+        writeNameBatch(image, data, batches.subspan(dosFirst, first - dosFirst), dosEnd, dosOffset, dosOffset, dosHint);
     }
     if (codeFirst < dosFirst)
     {
         const auto codeStart = names[codeFirst].start;
         writeNameBatch(image, data, batches.subspan(codeFirst, dosFirst - codeFirst), codeEnd,
-            text.offset + codeOffset, text.rva + codeOffset);
-        text.size = codeOffset + codeEnd - codeStart;
+            text.offset + codeOffset, text.rva + codeOffset, codeHint);
+        text.size = codeOffset + codeEnd - codeStart - codeHint;
     }
     clearBytes(image, data.fileOffset(layout.cut), data.rawSize - layout.size);
     const auto saved = data.rawSize - layout.rawSize;

@@ -702,3 +702,16 @@ XP Legacy x86 从 1,129 B 降到 1,125 B。默认模板将窗口样式和控件�
 两种 XP Extreme 导入模式分别实测了 150 组控件模板对齐字的取值。Crinkler 3.0b 的最小成品分别为 856 B 和 775 B，保留原填充。[Microsoft DLGITEMTEMPLATE 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-dlgitemtemplate)
 
 三个样本在 QEMU 中运行的 Windows XP SP3 x86（Build 2600）上各通过三轮功能回归，涵盖成品字节核对、间隔边界、三种鼠标键、F1 长按、自身窗口过滤、停止后的定时消息和运行中关闭。1,125 B Legacy 也通过 Windows 10 22H2 隔离桌面测试。九款本地打包成品通过 PicoPE 和 SHA-256 校验，Legacy 与 XP 回归样本逐字节一致，其余八款逐字节一致或仅有 COFF 时间戳差异。
+
+## XP Extreme 的鼠标标志编码
+
+| 版本 | 上轮成品 | 本轮成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| XP Extreme，常规导入 | 856 B | 854 B | 2 B |
+| XP Extreme，TinyImport 实验 | 775 B | 774 B | 1 B |
+
+查表时，EAX 中的按钮索引为 0 到 2，直接用 AL 读取按下标志即可。常规版用 `add al, al` 生成释放标志，随后写回完整的 DWORD。TinyImport 用相同的查表指令，单独编译字节写入版本，复用两个 `INPUT` 已经清零的标志高位。该版本用 `add eax, eax` 生成释放标志。两种布局都保留零初始化状态区和同一套点击逻辑。
+
+两种导入模式各试了 91 组回调分节与等价指令组合，其中 49 组完成链接。随后各链接 176 组等价指令和 22 组进一步组合，按成品大小选出独立布局。Legacy 的 78 组指令和回调布局试验中最小仍为 1,125 B。启用压缩报告后，两个 Extreme 目标均生成独立报告，成品与本地试验样本逐字节相同。
+
+Windows XP SP3 x86（Build 2600）在 QEMU 中对两个新成品、775 B 对照和 Legacy 各完成三轮功能回归。回归逐字节核对 EXE，覆盖实际左、中、右键点击、间隔边界、F1 长按、自身窗口过滤、停止后的定时消息和运行中关闭。两个新成品通过 Windows 10 22H2 隔离桌面测试。九款默认打包成品均通过 PicoPE 和 SHA-256 校验，另外八款逐字节一致或仅有 COFF 时间戳差异。TinyImport 通过单独的可选目标构建。

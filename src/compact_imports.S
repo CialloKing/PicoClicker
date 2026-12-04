@@ -123,7 +123,7 @@ HINT_SECTION
     import_hint GetAncestor
     import_hint WindowFromPoint
     import_hint SetProcessDpiAwarenessContext
-    import_hint MsgWaitForMultipleObjectsEx
+    import_hint SendInput
     import_hint CreateDialogIndirectParamA
 .Lkernel_name:
     // The loader supplies the same default extension used by the XP packer.
@@ -131,7 +131,7 @@ HINT_SECTION
     import_hint PeekMessageA
     import_hint GetCursorPos
     import_hint TranslateMessage
-    import_hint SendInput
+    import_hint MsgWaitForMultipleObjectsEx
     import_hint RegisterHotKey
 .section .idata$7,"dr"
 .Luser_name:

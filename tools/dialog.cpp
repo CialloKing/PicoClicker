@@ -63,31 +63,27 @@ std::string encodeDialog(ByteView data, bool xp)
     int inlineItems = -1;
     bool inlineDimensions = false;
     bool mixedLiterals = false;
-    std::size_t begin = 0;
+    const bool prefix = u32(data, 4) == 0;
+    require(!xp || prefix, "The compact XP dialog requires a zero extended style");
+    std::size_t begin = prefix ? 4 : 0;
     std::size_t end = words.size();
-    if (xp)
+    // Copy the raw style and skip the zero extended style when the template permits it.
+    if (prefix && words[4] <= 127 && words[5] == 0 && words[6] == 0)
     {
-        // The XP decoder copies a raw prefix before decoding the tokens.
-        require(u32(data, 4) == 0, "The compact XP dialog requires a zero extended style");
-        begin = 4;
         // One byte supplies the item count when the upper byte and origin can stay zero.
-        if (words[4] <= 127 && words[5] == 0 && words[6] == 0)
+        inlineItems = words[4];
+        begin += 3;
+        // Inline wide dimensions so they do not need escapes and separate zero tokens.
+        inlineDimensions = words.size() >= 11 && words[9] == 0 && words[10] == 0 &&
+            (words[7] >= 246 || words[8] >= 246);
+        if (inlineDimensions)
         {
-            inlineItems = words[4];
-            begin += 3;
-            // Keep short dimensions in the stream. The inline form also handles
-            // dimensions that would need full-width escape tokens.
-            inlineDimensions = words.size() >= 11 && words[9] == 0 && words[10] == 0 &&
-                (words[7] >= 246 || words[8] >= 246);
-            if (inlineDimensions)
-            {
-                begin += 4;
-            }
+            begin += 4;
         }
-        while (end > begin && !terminators[end - 1] && words[end - 1] == 0)
-        {
-            --end;
-        }
+    }
+    while (end > begin && !terminators[end - 1] && words[end - 1] == 0)
+    {
+        --end;
     }
     std::size_t tokenCount = 0;
     for (auto index = begin; index < end; ++index)
@@ -96,7 +92,7 @@ std::string encodeDialog(ByteView data, bool xp)
         const auto word = words[index];
         const bool twoZeros = index + 2 < end && words[index + 1] == 0 &&
             words[index + 2] == 0 && !terminators[index + 1] && !terminators[index + 2];
-        if (xp && twoZeros && (word == 0x5000 || word == 0x5081 || word == 0x5002 || word == 0x5003))
+        if (twoZeros && (word == 0x5000 || word == 0x5081 || word == 0x5002 || word == 0x5003))
         {
             // A byte rotation encodes the edit's tab-stop bit alongside the other style bits.
             tokens.push_back(static_cast<std::uint8_t>(247 + std::rotl(static_cast<std::uint8_t>(word), 1)));
@@ -111,14 +107,14 @@ std::string encodeDialog(ByteView data, bool xp)
         else if (word == 0 && index + 1 < end && words[index + 1] == 0 &&
             !terminators[index] && !terminators[index + 1])
         {
-            tokens.push_back(xp ? 246 : 253);
+            tokens.push_back(246);
             ++index;
         }
         else if (word == 0xffff)
         {
             tokens.push_back(255);
         }
-        else if (word >= (xp ? 246 : 253) || (xp && word == 0))
+        else if (word >= 246 || (xp && word == 0))
         {
             mixedLiterals |= singleLiteral != -1 && singleLiteral != word;
             singleLiteral = word;
@@ -132,7 +128,7 @@ std::string encodeDialog(ByteView data, bool xp)
             tokens.push_back(static_cast<std::uint8_t>(word));
         }
     }
-    if (xp && !mixedLiterals)
+    if (!mixedLiterals)
     {
         // One uncommon word fits in the decoder immediate, saving two bytes per token.
         std::size_t start = 0;
@@ -146,14 +142,15 @@ std::string encodeDialog(ByteView data, bool xp)
     else
     {
         singleLiteral = -1;
-        encoded.insert(encoded.end(), tokens.begin(), tokens.end());
+        encoded = std::move(tokens);
     }
 
     std::ostringstream assembly;
     assembly << ".set .Ldialog_words, " << words.size() << "\r\n"
              << ".set .Ldialog_literal, " << singleLiteral << "\r\n"
-             << ".set .Ldecode_count, " << (xp ? tokenCount : end - begin) << "\r\n";
-    if (xp)
+             << ".set .Ldecode_count, " << tokenCount << "\r\n"
+             << ".set .Ldialog_prefix, " << prefix << "\r\n";
+    if (prefix)
     {
         assembly << ".set .Ldialog_inline_items, " << (inlineItems >= 0) << "\r\n"
                  << ".set .Ldialog_inline_dimensions, " << inlineDimensions << "\r\n"

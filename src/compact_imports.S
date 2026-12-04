@@ -296,27 +296,33 @@ _picoRunData:
         mov ecx, .Ldecode_count
     .endif
     cld
-#ifdef PICOCLICKER_XP
-    // Copying the prefix shortens the code more than it grows the aligned payload.
-    movsd
-    scasd                          // The fresh buffer already has a zero extended style.
-    .if .Ldialog_inline_items
-        movsb
-        scasd
-        inc edi                    // Skip the high byte of the count and the zero origin.
-    .endif
-    .if .Ldialog_inline_dimensions
+    .if .Ldialog_prefix
+        // Copy the raw style and skip the zero extended style in the fresh buffer.
         movsd
-        scasd                      // Skip the default menu and class.
+        scasd
+        .if .Ldialog_inline_items
+            movsb
+            scasd
+            // Skip the high byte of the count and the zero origin.
+#ifdef __x86_64__
+            inc rdi
+#else
+            inc edi
+#endif
+        .endif
+        .if .Ldialog_inline_dimensions
+            movsd
+            scasd                  // Skip the default menu and class.
+        .endif
     .endif
     .if .Ldecode_count             // An empty dialog can be fully described by the inline header.
-#endif
 .Ldecode_dialog\@:
     xor eax, eax
     lodsb
 #ifdef PICOCLICKER_XP
     test eax, eax
     jz .Lstyle_store\@              // Three zero words, including a shared ANSI terminator.
+#endif
     cmp al, 246
     jb .Lstore_word\@
     cmp al, 254
@@ -331,34 +337,18 @@ _picoRunData:
     scasd                          // Advance across two zero words in the fresh BSS buffer.
     jmp .Lnext_word\@
 .Lescape_word\@:
-#else
-    cmp al, 253
-    jne .Ldecode_word\@
-    xor eax, eax                   // Emit the first of two consecutive zero words.
-    stosw
-    dec ecx
-.Ldecode_word\@:
-    cmp al, 254
-    jb .Lstore_word\@
-#endif
     cbw                            // 255 encodes the template word 0xffff.
     jne .Lstore_word\@
-#ifdef PICOCLICKER_XP
     .if .Ldialog_literal >= 0
         mov ax, .Ldialog_literal
     .else
         lodsw
     .endif
-#else
-    lodsw
-#endif
 .Lstore_word\@:
     stosw
 .Lnext_word\@:
     loop .Ldecode_dialog\@
-#ifdef PICOCLICKER_XP
     .endif
-#endif
 .endm
 
 #include "compact_loop.inc"

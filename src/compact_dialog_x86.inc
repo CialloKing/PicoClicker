@@ -551,7 +551,11 @@
     load_button_flags
 #endif
     mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Lmouse_flags], eax
+#ifdef PICOCLICKER_XP_EXTREME
+    add al, al                     // The largest release flag is 64. This encoding compresses better.
+#else
     add eax, eax                   // The release flag follows its press flag.
+#endif
     mov dword ptr [CALLBACK_STATE + .Lclick_pair + .Linput_size + .Lmouse_flags], eax
 #ifdef PICOCLICKER_XP
 #ifdef PICOCLICKER_XP_EXTREME

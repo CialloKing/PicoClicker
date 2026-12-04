@@ -232,6 +232,10 @@ HINT_SECTION
 .set .Ltext_base_rm, 3             // EBX or RBX is the IAT base.
 #endif
 .macro load_button_flags
+#ifdef PICOCLICKER_XP_EXTREME
+    // The index is 0..2 and the table starts at the text base. Replace only AL.
+    mov al, byte ptr [XP_EXTREME_TEXT_BASE + eax]
+#else
     .set .Lbutton_disp, .Lbutton_flags - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
     .if .Lbutton_disp < -128 || .Lbutton_disp > 127
         .error "Mouse button flags must be within a signed byte of the data base"
@@ -242,6 +246,7 @@ HINT_SECTION
     .else
         .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
     .endif
+#endif
 .endm
 
 .macro load_status_text name

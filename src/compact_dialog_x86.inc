@@ -7,6 +7,11 @@
 #define CALLBACK_STATE edi
 #endif
 
+#if defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_EXTREME)
+// Sharing the control ID pop reduces the aligned Legacy code footprint.
+#define XP_STACK_TEXT_ID
+#endif
+
 #ifdef PICOCLICKER_XP
 // The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
@@ -368,7 +373,9 @@
 #endif
 .Ltoggle_label:
     push IDC_TOGGLE
+#ifndef XP_STACK_TEXT_ID
     pop ecx
+#endif
 #ifdef PICOCLICKER_XP
     jmp .Lset_text
 .Ltimer_failed:
@@ -380,8 +387,13 @@
 #endif
 .Lstatus:
     push IDC_STATUS
+#ifndef XP_STACK_TEXT_ID
     pop ecx
+#endif
 .Lset_text:
+#ifdef XP_STACK_TEXT_ID
+    pop ecx                        // Both XP text paths put their control ID on the stack.
+#endif
     push edx
 #ifdef PICOCLICKER_XP
     push eax                       // WM_SETTEXT does not use wParam.
@@ -561,3 +573,4 @@
 
 .att_syntax prefix
 #undef CALLBACK_STATE
+#undef XP_STACK_TEXT_ID

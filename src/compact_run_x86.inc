@@ -33,15 +33,21 @@
 "_PicoClickerEntry@0":
 #ifdef PICOCLICKER_XP
     // Let the dialog manager own the queue so WM_TIMER drives clicks directly.
+    .set .Lxp_entry_iat_offset, 0
 #ifdef PICOCLICKER_XP_EXTREME
     // Using EAX for the null arguments and exit code compresses better.
 #define XP_DIALOG_ZERO eax
 #else
 #define XP_DIALOG_ZERO ecx
-    // The template lives in zero-initialized storage. PicoPE preserves its fixup.
-    mov ebx, offset .Lxp_iat_base
+    // Keep the stream and both entry imports within disp8 of one relocated pointer.
+    .set .Lstream_iat_offset, .Ldialog_encoding - .Liat_text_begin - .Liat_text_size
+    .if .Lstream_iat_offset < -128
+        .set .Lxp_entry_iat_offset, .Lstream_iat_offset + 128
+    .endif
+    .byte 0xbb                     // MOV EBX,imm32 with an absolute fixup and an addend.
+    .long .Lkernel_iat + .Lxp_entry_iat_offset
     mov edi, offset .Ldialog_template
-    mov esi, offset .Ldialog_encoding
+    .byte 0x8d, 0x73, .Lstream_iat_offset - .Lxp_entry_iat_offset // LEA ESI,[EBX+disp8]
     // Save the template pointer and reuse ECX for the null arguments and decoder count.
 #endif
     xor XP_DIALOG_ZERO, XP_DIALOG_ZERO
@@ -60,10 +66,10 @@
     decode_dialog
 #endif
 #undef XP_DIALOG_ZERO
-    call_import DialogBoxIndirectParamA
+    call_import DialogBoxIndirectParamA, 0x53, .Lxp_entry_iat_offset
     neg eax                        // EndDialog returns 0; dialog creation failure returns -1.
     push eax
-    call_import ExitProcess
+    call_import ExitProcess, 0x53, .Lxp_entry_iat_offset
 #else
     // The entry and message loop share their module and IAT bases through ExitProcess.
     mov ebp, offset ___ImageBase

@@ -51,11 +51,11 @@ __security_cookie:
 
 // LLVM otherwise reserves a four-byte displacement for these section-relative constants.
 // The same FF /2 encoding calls through EBX in PE32 and RBX in PE32+.
-.macro call_import name, modrm=0x53
+.macro call_import name, modrm=0x53, base=.Liat_base_offset
 #ifdef PICOCLICKER_XP_EXTREME
     .Lcall_\name \modrm
 #else
-    .set .Ldisp\@, .Liat_\name - .Liat_base_offset
+    .set .Ldisp\@, .Liat_\name - \base
     .if .Ldisp\@ < -128 || .Ldisp\@ > 127
         .error "Compact IAT displacement does not fit in one byte"
     .endif

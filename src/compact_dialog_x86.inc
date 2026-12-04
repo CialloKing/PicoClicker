@@ -259,11 +259,11 @@
     dec eax                        // SendInput reports at most the two submitted events.
     jg .Ldialog_leave
     js .Lclick_timer_failed
+    // Only the press was sent. Submit the release on its own.
     lea ecx, [edi + .Lclick_pair + .Linput_size]
-    inc eax                        // The partial-send result fell through with EAX zero.
     push .Linput_size
     push ecx
-    push eax
+    push 1
     call_import SendInput
 .Lclick_timer_failed:
     load_status_text click_error

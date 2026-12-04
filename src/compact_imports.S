@@ -120,16 +120,22 @@ HINT_SECTION
     import_hint ExitProcess
     import_hint SendDlgItemMessageA
     import_hint SetWaitableTimer
-    import_hint RegisterHotKey
+    import_hint GetAncestor
     import_hint WindowFromPoint
     import_hint SetProcessDpiAwarenessContext
     import_hint MsgWaitForMultipleObjectsEx
     import_hint CreateDialogIndirectParamA
-    import_hint GetAncestor
+.Lkernel_name:
+    // The loader supplies the same default extension used by the XP packer.
+    .asciz "KERNEL32"
+    import_hint PeekMessageA
     import_hint GetCursorPos
     import_hint TranslateMessage
     import_hint SendInput
-    import_hint PeekMessageA
+    import_hint RegisterHotKey
+.section .idata$7,"dr"
+.Luser_name:
+    .asciz "USER32"
 #else
     import_hint MsgWaitForMultipleObjectsEx
     import_hint SetProcessDpiAwarenessContext
@@ -141,19 +147,19 @@ HINT_SECTION
     import_hint MessageBoxA
     import_hint SendInput
     import_hint PeekMessageA
-    import_hint CancelWaitableTimer
-    import_hint RegisterHotKey
+    import_hint DispatchMessageA
+    import_hint GetCursorPos
     import_hint CreateWaitableTimerExA
     import_hint ExitProcess
-    import_hint GetCursorPos
-    import_hint DispatchMessageA
+    import_hint RegisterHotKey
+    import_hint CancelWaitableTimer
     import_hint SendDlgItemMessageA
-#endif
 .section .idata$7,"dr"
 .Lkernel_name:
     .asciz "KERNEL32.dll"
 .Luser_name:
     .asciz "USER32.dll"
+#endif
 #endif
 #endif
 

@@ -320,7 +320,7 @@ void verifyReleaseImage(const Pe& pe, Edition edition, bool x64, bool lld, const
     verifyLayout(pe);
     verifyRelocations(pe);
     auto table = readImports(pe);
-    if (edition == Edition::xpLegacy)
+    if (edition == Edition::xpLegacy || edition == Edition::experimental)
     {
         for (auto& library : table.libraries)
         {

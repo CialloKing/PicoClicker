@@ -122,11 +122,11 @@ HINT_SECTION
     import_hint SetWaitableTimer
     import_hint RegisterHotKey
     import_hint WindowFromPoint
-    import_hint GetCursorPos
+    import_hint SetProcessDpiAwarenessContext
     import_hint MsgWaitForMultipleObjectsEx
     import_hint SendInput
     import_hint GetAncestor
-    import_hint SetProcessDpiAwarenessContext
+    import_hint GetCursorPos
     import_hint TranslateMessage
     import_hint CreateDialogIndirectParamA
     import_hint PeekMessageA

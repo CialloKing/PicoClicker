@@ -13,11 +13,20 @@
 #endif
 
 #ifdef PICOCLICKER_XP
-// The IDs double as bit indexes so one BT gates both WM_TIMER paths.
 .set .Lclick_timer_id, 2
 .set .Lrelease_timer_id, 3
-.set .Lclick_running, 1 << .Lclick_timer_id
-.set .Lhotkey_held, 1 << .Lrelease_timer_id
+#ifdef PICOCLICKER_XP_EXTREME
+#define XP_WPARAM edx
+.set .Lclick_timer_bit, .Lclick_timer_id
+.set .Lrelease_timer_bit, .Lrelease_timer_id
+#else
+// The normalized timer ID is both the state bit index and the JECXZ input.
+#define XP_WPARAM ecx
+.set .Lclick_timer_bit, 0
+.set .Lrelease_timer_bit, .Lrelease_timer_id - .Lclick_timer_id
+#endif
+.set .Lclick_running, 1 << .Lclick_timer_bit
+.set .Lhotkey_held, 1 << .Lrelease_timer_bit
 
 // Legacy keeps the timer dispatch near the dispatcher for short jumps.
 // Extreme lays out the same handlers for the compressed instruction stream.
@@ -31,12 +40,12 @@
 
 .macro xp_command
 .Lcommand:
-    sub edx, IDC_LEFT
-    cmp edx, IDC_TOGGLE - IDC_LEFT  // BN_CLICKED is zero; EAX stays zero for CDQ.
+    sub XP_WPARAM, IDC_LEFT
+    cmp XP_WPARAM, IDC_TOGGLE - IDC_LEFT  // BN_CLICKED is zero; EAX stays zero for CDQ.
     je .Ltoggle_message
     ja .Lignored
     // The active click pair continues to use the selection captured at start.
-    mov dword ptr [CALLBACK_STATE + .Lxp_button], edx
+    mov dword ptr [CALLBACK_STATE + .Lxp_button], XP_WPARAM
 .endm
 
 .macro xp_hotkey
@@ -44,11 +53,11 @@
     .if ID_HOTKEY != 1
         .error "XP hotkey dispatch expects ID_HOTKEY to be 1"
     .endif
-    dec edx
+    dec XP_WPARAM
     jnz .Lignored
     cmp dword ptr [ebp + 48], 0x700000  // VK_F1 and no modifiers
     jne .Lignored
-    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lrelease_timer_id
+    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lrelease_timer_bit
     jc .Ldialog_leave
 .Ltoggle_message:
     jmp .Ltoggle
@@ -56,11 +65,19 @@
 
 .macro xp_timer_dispatch
 .Lclick_timer_dispatch:
+#ifdef PICOCLICKER_XP_EXTREME
     lea ecx, [edx - .Lclick_timer_id]
+#else
+    .if .Lclick_timer_id != 2
+        .error "XP Legacy normalizes timer ID 2 with two one-byte decrements"
+    .endif
+    dec ecx
+    dec ecx
+#endif
     cmp ecx, .Lrelease_timer_id - .Lclick_timer_id
     ja .Lignored
     // Ignore queued clicks after KillTimer, and poll F1 only while latched.
-    bt dword ptr [CALLBACK_STATE + .Lxp_flags], edx
+    bt dword ptr [CALLBACK_STATE + .Lxp_flags], XP_WPARAM
     jnc .Ldialog_leave
     jecxz .Lclick_timer
     push 0x70                      // VK_F1
@@ -94,7 +111,7 @@
     mov ebp, esp
     mov esi, dword ptr [ebp + 36]
     mov eax, dword ptr [ebp + 40]
-    mov edx, dword ptr [ebp + 44]   // Keep wParam for the three message paths that use it.
+    mov XP_WPARAM, dword ptr [ebp + 44] // Keep wParam for the three message paths that use it.
 #ifdef PICOCLICKER_XP_EXTREME
     mov XP_EXTREME_TEXT_BASE, offset .Lxp_text_base
 #else
@@ -218,7 +235,12 @@
     test eax, eax
     jnz .Lsave_idle
 .Lhotkey_unavailable:
+#ifdef PICOCLICKER_XP_EXTREME
     load_status_text busy
+#else
+    // PicoPE can move the marked string into the file header.
+    mov edx, offset .Lbusy
+#endif
 #else
     load_status_text busy
     test eax, eax
@@ -567,7 +589,7 @@
 #endif
 #ifdef PICOCLICKER_XP
 #ifdef PICOCLICKER_XP_EXTREME
-    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lclick_timer_id
+    bts dword ptr [CALLBACK_STATE + .Lxp_flags], .Lclick_timer_bit
 #else
     or byte ptr [edi + .Lxp_flags], .Lclick_running
 #endif
@@ -586,3 +608,4 @@
 .att_syntax prefix
 #undef CALLBACK_STATE
 #undef XP_STACK_TEXT_ID
+#undef XP_WPARAM

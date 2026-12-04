@@ -91,6 +91,12 @@ __security_cookie:
 
 .intel_syntax noprefix
 .text
+#if defined(PICOCLICKER_XP) && !defined(PICOCLICKER_XP_EXTREME)
+    // Mark the relocatable tail for the XP header packer.
+    .ascii "XPST"
+.Lbusy:
+    .asciz "Busy"
+#endif
 // Both assembly frames check their decoded stack cookie before returning or exiting.
 // A mismatch still terminates through Windows FAST_FAIL_STACK_COOKIE_CHECK.
 #ifndef PICOCLICKER_XP

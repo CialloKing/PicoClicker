@@ -754,6 +754,30 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
         }
     }
 
+    auto codeSize = text.size;
+    Offset statusRva = 0;
+    constexpr std::string_view statusTail("XPSTBusy\0", 9);
+    constexpr Offset statusTagSize = 4;
+    constexpr Offset statusSize = statusTail.size() - statusTagSize;
+    const auto marked = std::ranges::find_end(instructions, statusTail);
+    const auto end = static_cast<Offset>(marked.end() - instructions.begin());
+    if (!marked.empty() && instructions.size() - end <= 3 && isPadding(instructions, end, instructions.size() - end, true) &&
+        out.size() == fileAlignment + text.size)
+    {
+        // Names have priority. Harvest the tail only when they all fit and a hole remains.
+        const auto hole = std::ranges::find_if(holes, [](const Hole& candidate)
+        {
+            return candidate.end - candidate.cursor >= statusSize;
+        });
+        if (hole != std::end(holes))
+        {
+            codeSize = static_cast<Offset>(marked.begin() - instructions.begin());
+            statusRva = hole->cursor;
+            copyBytes(out, statusRva, instructions, codeSize + statusTagSize, statusSize);
+            out.resize(static_cast<std::size_t>(fileAlignment + codeSize));
+        }
+    }
+
     out.resize(static_cast<std::size_t>(alignUp(out.size(), 4)));
     const auto payloadOffset = out.size();
     const auto payloadRva = text.rva + payloadOffset - fileAlignment;
@@ -786,6 +810,7 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
     {
         return std::nullopt;
     }
+    bool movedStatus = false;
     for (const auto& block : blocks)
     {
         for (auto entry = block.entries; entry < block.end; entry += 2)
@@ -796,7 +821,7 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
                 continue;
             }
             const auto rva = block.page + (fixup & 0xfff);
-            if (fixup >> 12 != 3 || rva < text.rva || rva + 4 > text.end())
+            if (fixup >> 12 != 3 || rva < text.rva || rva + 4 > text.rva + codeSize)
             {
                 return std::nullopt;
             }
@@ -810,11 +835,20 @@ std::optional<Bytes> packXpFileSection(const Pe& linked, std::span<const ImportN
             {
                 put32(out, field, linked.imageBase() + payloadRva + (target - prefix));
             }
-            else if (target < text.rva || target >= text.end())
+            else if (statusRva != 0 && target == text.rva + codeSize + statusTagSize)
+            {
+                put32(out, field, linked.imageBase() + statusRva);
+                movedStatus = true;
+            }
+            else if (target < text.rva || target >= text.rva + codeSize)
             {
                 return std::nullopt;
             }
         }
+    }
+    if (statusRva != 0 && !movedStatus)
+    {
+        return std::nullopt;
     }
     while (out.size() > payloadOffset && out.back() == 0)
     {

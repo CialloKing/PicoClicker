@@ -199,7 +199,9 @@ HINT_SECTION
 #endif
 .Lclick_error:
 .Ltimer_error: .asciz "Err"
+#ifdef PICOCLICKER_XP_EXTREME
 .Lbusy:        .asciz "Busy"
+#endif
 .Lf1:          .asciz "F1"
 .Lon:          .asciz "On"
 .Lstop_text:   .asciz "Stop"
@@ -240,12 +242,17 @@ HINT_SECTION
     .if .Lbutton_disp < -128 || .Lbutton_disp > 127
         .error "Mouse button flags must be within a signed byte of the data base"
     .endif
-    // MOVZX EAX,[base+(E/R)AX+disp8]. LLVM reserves disp32 for the label difference.
+    // LLVM reserves disp32 for the label difference, so emit the byte displacement.
+#ifdef PICOCLICKER_XP
+    // The selected index is already a DWORD in the range 0..2. Replace just AL.
+    .byte 0x8a, 0x44, .Ltext_base_rm, .Lbutton_disp
+#else
     .if .Lbutton_disp == 0
         .byte 0x0f, 0xb6, 0x04, .Ltext_base_rm
     .else
         .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
     .endif
+#endif
 #endif
 .endm
 

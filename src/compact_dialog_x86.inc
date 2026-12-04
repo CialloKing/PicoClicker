@@ -15,7 +15,8 @@
 #ifdef PICOCLICKER_XP
 .set .Lclick_timer_id, 2
 .set .Lrelease_timer_id, 3
-#ifdef PICOCLICKER_XP_EXTREME
+#ifdef PICOCLICKER_XP_TINYIMPORT
+// The original timer IDs as bit indices compress better with TinyImport.
 #define XP_WPARAM edx
 .set .Lclick_timer_bit, .Lclick_timer_id
 .set .Lrelease_timer_bit, .Lrelease_timer_id
@@ -65,8 +66,10 @@
 
 .macro xp_timer_dispatch
 .Lclick_timer_dispatch:
-#ifdef PICOCLICKER_XP_EXTREME
+#ifdef PICOCLICKER_XP_TINYIMPORT
     lea ecx, [edx - .Lclick_timer_id]
+#elif defined(PICOCLICKER_XP_EXTREME)
+    sub ecx, .Lclick_timer_id       // Crinkler favors this form with regular imports.
 #else
     .if .Lclick_timer_id != 2
         .error "XP Legacy normalizes timer ID 2 with two one-byte decrements"

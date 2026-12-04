@@ -1,6 +1,7 @@
 #include "experimental.h"
 
 #include <algorithm>
+#include <array>
 #include <tuple>
 
 namespace pico
@@ -9,12 +10,28 @@ namespace
 {
 constexpr Offset dosReserved = 28;
 constexpr Offset dosStubStart = 48;
+constexpr Offset dosEntryIp = 20;
+constexpr Offset dosPePointer = 60;
+constexpr std::array<std::uint8_t, 5> dosExitProgram{0xb8, 0x01, 0x4c, 0xcd, 0x21};
+constexpr Offset dosExitEndPlacement = dosPePointer - dosExitProgram.size();
 
 bool hasDosReservedSpace(const Pe& pe)
 {
     // The compact DOS stub has no relocations and its instructions start at offset 48.
     return u16(pe.image, 6) == 0 && u16(pe.image, 8) == dosStubStart / 16 &&
         isPadding(pe.image, dosReserved, dosStubStart - dosReserved);
+}
+
+Offset dosNameLimit(const Pe& pe)
+{
+    // Only the known, self-contained DOS exit program can move within the stub.
+    if (pe.pe == standardPeOffset && u32(pe.image, dosEntryIp) == 0 &&
+        std::ranges::equal(slice(pe.image, dosStubStart, dosExitProgram.size()), dosExitProgram) &&
+        isPadding(pe.image, dosStubStart + dosExitProgram.size(), dosExitEndPlacement - dosStubStart))
+    {
+        return dosExitEndPlacement;
+    }
+    return dosStubStart;
 }
 
 std::optional<ImportName> importName(const Pe& pe, Offset field, Offset rva, Offset hintSize,
@@ -242,11 +259,12 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     if (useDosSpace && hasDosReservedSpace(pe))
     {
         // Reserve the DOS space before scoring the remaining batches against code padding.
+        const auto dosLimit = dosNameLimit(pe);
         while (dosFirst > 0)
         {
             const auto& name = names[dosFirst - 1];
             const auto candidateEnd = (std::max)(dosEnd, name.end);
-            if (dosReserved + (name.start & 1) + candidateEnd - name.start > dosStubStart)
+            if (dosReserved + (name.start & 1) + candidateEnd - name.start > dosLimit)
             {
                 break;
             }
@@ -318,6 +336,13 @@ Offset moveImportNameTail(Bytes& image, Pe& pe, Section& data, bool useDosSpace)
     if (dosFirst < first)
     {
         const auto dosOffset = dosReserved + (names[dosFirst].start & 1);
+        if (dosOffset + dosEnd - names[dosFirst].start > dosStubStart)
+        {
+            // Keep the DOS CS and PE pointer intact; only the DOS IP follows the code.
+            copyBytes(image, dosExitEndPlacement, dosExitProgram, 0, dosExitProgram.size());
+            clearBytes(image, dosStubStart, dosExitEndPlacement - dosStubStart);
+            put16(image, dosEntryIp, dosExitEndPlacement - dosStubStart);
+        }
         writeNameBatch(image, data, batches.subspan(dosFirst, first - dosFirst), dosEnd, dosOffset, dosOffset);
     }
     if (codeFirst < dosFirst)

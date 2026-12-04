@@ -725,3 +725,18 @@ XP Legacy 从 1,125 B 降到 1,121 B。窗口回调在 ECX 中归一化定时器
 对 1,121 B 成品在首选加载地址和偏移 `0x20000` 的地址核对了 278 B 对话框、正常和失败退出、12 组定时回调、F1 注册及定时器错误路径。模拟还检查了邻近消息值，覆盖低字节相同的完整消息。Windows 10 22H2 隔离桌面冒烟通过。九款本地打包成品均通过 PicoPE 和 SHA-256 校验，其余八款逐字节一致或仅有 COFF 时间戳差异。
 
 Legacy、Extreme 和 TinyImport 在 QEMU 的 Windows XP SP3 x86（Build 2600）中各通过三轮常规回归。测试核对了样本字节、间隔边界、实际三键点击、F1 长按、自身窗口过滤、停止后的定时消息和运行中关闭。另由测试窗口占用 F1，1,121 B 新版与 1,125 B 对照的初始状态和停止后状态均为 `Busy`。测试还从新版进程的映射头部读回了该字符串。Windows 10 22H2 的隔离桌面也通过了两版的 F1 占用测试。
+
+## Experimental 扩大 DOS 头可用空间
+
+| 版本 | 上轮成品 | 本轮成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| Experimental x86 | 1,973 B | 1,965 B | 8 B |
+| Experimental x64 | 2,357 B | 2,341 B | 16 B |
+
+PicoPE 将仓库自带的 5 B DOS 退出程序从偏移 48 移到偏移 55，并将 DOS 初始 IP 调整为 7。PE 指针仍在偏移 60，导入名可用的连续空间从 20 B 增到 27 B。仅在退出程序和空位都匹配时启用扩展。保留区有数据、有 DOS 重定位、初始 IP 不同、退出程序不同或末尾已有数据的样本，都复现了上一个打包器的字节结果。[Microsoft PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#ms-dos-stub-image-only) [Microsoft DOS 加载器源码](https://github.com/microsoft/MS-DOS/blob/main/v4.0/src/DOS/EXEC.ASM)
+
+x64 沿用原名称顺序时，DOS 布局单独节省 5 B。随后让窗口回调复用清零的消息参数构造返回值，以短跳转检查热键、定时器句柄和启动结果，并缩短鼠标标志查表指令，成品达到 2,344 B。对 x86 的 32 组和 x64 的 256 组等价指令组合都做了实际打包。另试了 304 种 x64 基本块排列，其中 232 种完成打包，最小仍为 2,344 B。按成品筛选导入顺序后得到表中的最终尺寸，IAT 槽位沿用原顺序。
+
+x86 将 `ExitProcess` 和 `GetCursorPos` 放入 DOS 区，x64 放入 `GetAncestor` 和 `GetCursorPos`。两份成品都通过 16 位指令仿真，以 DOS 退出码 1 结束。Windows 10 22H2 隔离桌面检查了两种架构的间隔边界、F1 启停、三键按下与释放标志、运行期间选择快照、CFG 和页权限。x64 的入口及对话框栈帧均通过 `RtlVirtualUnwind` 核对。
+
+x64 Lite 共用新的回调指令，代码节有效长度从 1,396 B 减至 1,390 B，成品为 3,584 B。资源逐字节核对通过，`asInvoker` 测试副本通过启停、F1 和运行中控件锁定检查。九款默认成品通过 PicoPE 和 SHA-256 校验。XP Legacy、Extreme 和 TinyImport 与上轮 XP SP3 测试的样本逐字节一致。

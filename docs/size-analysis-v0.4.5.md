@@ -653,3 +653,15 @@ Extreme 对 301 种回调排列逐一尝试汇编和链接，有 100 种得到�
 将 XP 对话框编解码整套用于 Experimental 的试验分别得到 x86 2,008 B 和 x64 2,401 B。只简化零词对解码后仍为 1,994 B 和 2,389 B。x86 导入名称单独调序的试验样本达到 1,991 B，本轮采用 x64 的独立名称顺序。Crinkler 3.0b 的 `/UNALIGNCODE`、`/TEXTPART:YES` 及两者组合都给出与默认构建逐字节相同的两款 Extreme。 [Crinkler 3.0b 手册](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt)
 
 九个本地打包成品通过 PicoPE 和 SHA-256 校验。除 Experimental x64 外，其他成品逐字节相同或仅有 COFF 时间戳差异。Windows 10 22H2 的隔离桌面验证了两款 Experimental 的界面、间隔边界、F1 启停和退出。
+
+## Experimental x86 与 XP Extreme 的指令布局
+
+| 版本 | 上轮成品 | 本轮成品 | 减少 |
+| --- | ---: | ---: | ---: |
+| Experimental x86 | 1,994 B | 1,991 B | 3 B |
+| XP Extreme，常规导入 | 860 B | 858 B | 2 B |
+| XP Extreme，TinyImport 实验 | 782 B | 777 B | 5 B |
+
+Experimental x86 采用独立的导入名称排列，IAT 槽位不受排列影响。XP 两款极简版共享补发释放事件的流程，直接传入单事件计数。这个改动先让常规 Extreme 降到 859 B。再让 Extreme 用 EBX 访问状态、EDI 访问只读文字，并选用与这套寄存器分配配合的两条指令编码，得到表中的最终结果。Crinkler 3.0b 的 50、1,000 和 10,000 次重排在两种导入模式下均生成逐字节相同的成品。XP Legacy 的等价指令与寄存器排列试验的最小成品为 1,133 B。
+
+XP SP3 x86 的三轮回归核对了 Legacy、Extreme 和 TinyImport 的成品字节，覆盖间隔边界、三键实际点击、F1 长按、自身窗口过滤、停止后的定时消息及运行中关闭。Legacy 另在两个加载地址逐字节还原 278 B 模板，并验证 12 组定时器回调。两款 Extreme 在 Pentium III 模型下解压到入口并还原对齐的模板，该检查止于导入解析前。两款 Experimental 和三款 XP 极简成品通过 Windows 10 22H2 隔离桌面检查。

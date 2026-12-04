@@ -692,3 +692,13 @@ PicoPE 将代码节尾部的一组导入名放进 DOS 头的 20 B 保留区，�
 新布局让 x86 的 `DispatchMessageA` 和 x64 的 `TranslateMessage` 移入 DOS 头。再通过 393 种 x86、249 种 x64 导入名称顺序的实际打包，x64 额外缩小 1 B。两款产物的导入集合、重定位内容、Load Config、异常展开数据和节权限均已对照，通过 Windows 10 22H2 隔离桌面测试。其余七款打包成品逐字节一致或仅有 COFF 时间戳差异。
 
 另实测 109 组 XP Extreme 的可写状态和只读数据共基址布局。常规版最小仍为 856 B，TinyImport 候选可降至 774 B。这个候选需要把零初始化状态放进压缩数据，本轮保留独立状态区和已回归的 775 B 成品。
+
+## XP Legacy 的对话框前缀复制
+
+XP Legacy x86 从 1,129 B 降到 1,125 B。默认模板将窗口样式和控件数量放进编码流的前 5 B，入口用字符串复制指令恢复这两个字段。入口缩短 8 B，计入对齐后的数据增加 4 B。用 PicoPE 实际打包比较基线和十种前缀布局，选用其中达到 1,125 B 的布局。
+
+在首选加载地址和偏移 `0x20000` 的地址逐字节核对了原始模板及五种替代模板，覆盖长短标题、非零起点、宽尺寸和空模板。成品包含 13 个名称导入和 5 处 HIGHLOW 重定位。正常与失败退出路径以及 12 组定时回调均通过指令仿真。
+
+两种 XP Extreme 导入模式分别实测了 150 组控件模板对齐字的取值。Crinkler 3.0b 的最小成品分别为 856 B 和 775 B，保留原填充。[Microsoft DLGITEMTEMPLATE 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-dlgitemtemplate)
+
+三个样本在 QEMU 中运行的 Windows XP SP3 x86（Build 2600）上各通过三轮功能回归，涵盖成品字节核对、间隔边界、三种鼠标键、F1 长按、自身窗口过滤、停止后的定时消息和运行中关闭。1,125 B Legacy 也通过 Windows 10 22H2 隔离桌面测试。九款本地打包成品通过 PicoPE 和 SHA-256 校验，Legacy 与 XP 回归样本逐字节一致，其余八款逐字节一致或仅有 COFF 时间戳差异。

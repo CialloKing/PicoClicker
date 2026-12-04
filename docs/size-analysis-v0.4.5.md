@@ -793,3 +793,13 @@ XP Legacy 从 1,121 B 降至 1,117 B。回调把 `Busy` 和 `F1` 组成连续的
 编译参数、函数拆分及快捷键代码分别打包了 x86 的 80 组和 x64 的 82 组，其中没有达到下一档的成品。强制把 `Run` 内联到 `safebuffers` 入口会省掉原有栈 Cookie 检查，反汇编确认后排除了这组候选。另试了两款复用 Lite 汇编消息循环的普通版，将快捷键捕获、配置读写和对话框回调留在 C 中，换用独立的受保护汇编栈帧。即使能在两个有文件内容的节间重新分配数据，在现有文件头配置下仍分别需要再省至少 324 B 和 348 B 才能少一个文件块。[Microsoft 栈 Cookie 初始化文档](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170)
 
 裁剪试件仅去掉原成品末尾 `.rsrc` 的零填充并更新磁盘长度字段。代码、资源和导入数据逐字节相同。这让 `SizeOfRawData` 失去 512 B 对齐，作为本地试件保留。Windows 10 22H2 隔离桌面用 `RunAsInvoker` 运行了两款裁剪试件和两款汇编候选，验证了间隔边界、控件锁定、快捷键启停、改键持久化、替换失败时保留旧记录、CFG 及加载器 Cookie。四份均加载到非首选地址。[Microsoft PE 节头定义](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers)
+
+## XP Lite 复用 Unicode 汇编循环
+
+XP Lite 从 4,096 B 降至 3,072 B。复用现代 Lite 的 Unicode 窗口与消息循环，XP 路径继续使用 `CreateWaitableTimerW` 和 F1 释放轮询。入口使用系统时间、进程 ID、线程 ID、性能计数器和栈地址初始化栈 Cookie，并保留加载器已提供的有效值。沿用 CRT 初始化的汇编原型为 4,096 B，把初始化接入同一入口后降到 3,584 B。
+
+四个取种子 API 的导入名放入代码节的对齐余量。正式预设链接一度比手工原型多 2 B，资源节因此多占一个文件块。将 XP Lite 的 Load Config 收到栈 Cookie 与 SafeSEH 所需的 72 B 后，PicoPE 将 60 B 基址重定位表放进释放的节头空间，最终打包达到 3,072 B。`.text`、`.rsrc` 的磁盘长度分别为 1,024 B 和 1,536 B，保持 512 B 对齐。管理员清单、对话框资源和 26 个导入已与上一版逐项比对。[Microsoft PE 数据目录](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-data-directories-image-only)
+
+在首选地址和偏移 `0x20000` 的地址用指令仿真验证了 Cookie 初始化、校验失败退出，以及 F1 注册成功、F1 被占用、释放定时器创建失败三条路径。Windows 10 22H2 隔离桌面使用 `RunAsInvoker` 核对了间隔、启停和关闭，还在非首选地址读回了已初始化的栈 Cookie，并核对节页权限。旧 XP Lite 链接产物重新打包后逐字节一致。
+
+3,072 B 新版和 4,096 B 对照版在 QEMU 的 Windows XP SP3 x86（Build 2600）上各通过三轮功能回归及 F1 占用测试。来宾核对了样本字节、进程 Cookie、超长间隔输入、运行中锁定控件、实际三键点击、F1 长按、自身窗口过滤、停止后的过期定时消息和运行中关闭。九款本地打包成品均通过 PicoPE 和 SHA-256 校验，3,072 B 成品与 XP 送测样本逐字节一致。

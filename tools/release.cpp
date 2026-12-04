@@ -372,7 +372,7 @@ void packRelease(const ReleaseOptions& options)
     }
     if (options.legacy)
     {
-        notes << "\r\nXP 两个版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 以普通 WM_TIMER 处理连点，实际间隔受系统定时器分辨率和消息队列调度影响。"
+        notes << "\r\nXP 版本使用 Windows 5.01 子系统和 XP 可用的系统 API。XP Legacy 以普通 WM_TIMER 处理连点，实际间隔受系统定时器分辨率和消息队列调度影响。"
               << "XP Legacy 使用紧凑实验性 PE 布局、英文界面且不含应用清单资源。为减小体积，XP Legacy 不启用 CFG 和栈 Cookie，也不含 Load Config。\r\n";
     }
     if (!report.empty())

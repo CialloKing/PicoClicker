@@ -818,3 +818,9 @@ UPX 5.3.1 将项目的短 DOS stub 识别为 DOS EXE。规范化试件的 DOS �
 ## XP Extreme 文本和对话框模板对照
 
 对常规导入和 TinyImport 各构建了 117 个候选。原始对话框模板下，72 种热键状态、按钮文本指针和回调栈帧组合的最小值分别为 853 B 和 774 B。把内置控件序号换成类名，最小值为 855 B 和 778 B。把 278 B 标准模板换成 332 B 的 `DIALOGEX` 模板后，最小值为 860 B 和 780 B。两种基线均按当前源码重建并与原样本逐字节一致，源码沿用原布局。
+
+## 普通版 Unicode 对话框压缩试件
+
+用 Experimental 的字编码压缩 358 B 普通版 RC 对话框，在进程内还原后调用 `CreateDialogIndirectParamW`。双架构各构建了 4 组，分别测试原 C 循环、汇编循环，以及将编码流放入只读节或代码节。x86 最小试件为 6,656 B，独立重定位节仍占一个 512 B 文件块。x64 最小试件为 7,168 B，使用汇编循环，打包后的代码节和资源节有效长度分别为 4,052 B 和 2,272 B。[Microsoft 内存对话框 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createdialogindirectparamw)
+
+上述最小成品中，保留 C 循环的 x86 试件和采用汇编循环的 x64 试件通过 Windows 10 22H2 隔离桌面测试。在非首选基址读出的 Unicode 模板与 RC 产物逐字节一致，CFG、栈 Cookie、间隔、启停、改键和配置恢复均通过。另一个采用汇编循环的 x86 同尺寸试件曾在关闭窗口后等待退出超时。本组均为本地试件。

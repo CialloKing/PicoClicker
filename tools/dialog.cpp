@@ -67,10 +67,10 @@ std::string encodeDialog(ByteView data, bool xp)
     std::size_t end = words.size();
     if (xp)
     {
-        // The XP decoder writes the style separately. The extended style and tail stay zero.
+        // The XP decoder copies a raw prefix before decoding the tokens.
         require(u32(data, 4) == 0, "The compact XP dialog requires a zero extended style");
         begin = 4;
-        // A short PUSH writes the item count and leaves the zero origin in BSS.
+        // One byte supplies the item count when the upper byte and origin can stay zero.
         if (words[4] <= 127 && words[5] == 0 && words[6] == 0)
         {
             inlineItems = words[4];
@@ -155,11 +155,16 @@ std::string encodeDialog(ByteView data, bool xp)
              << ".set .Ldecode_count, " << (xp ? tokenCount : end - begin) << "\r\n";
     if (xp)
     {
-        assembly << ".set .Ldialog_style, " << u32(data, 0) << "\r\n"
-                 << ".set .Ldialog_items, " << inlineItems << "\r\n";
+        assembly << ".set .Ldialog_inline_items, " << (inlineItems >= 0) << "\r\n"
+                 << ".set .Ldialog_inline_dimensions, " << inlineDimensions << "\r\n"
+                 << ".long " << u32(data, 0) << "\r\n";
+        if (inlineItems >= 0)
+        {
+            assembly << ".byte " << inlineItems << "\r\n";
+        }
         if (inlineDimensions)
         {
-            assembly << ".set .Ldialog_dimensions, " << u32(data, 14) << "\r\n";
+            assembly << ".long " << u32(data, 14) << "\r\n";
         }
     }
     std::vector<std::pair<std::size_t, std::string_view>> positions;

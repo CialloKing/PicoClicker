@@ -279,19 +279,16 @@ _picoRunData:
     .endif
     cld
 #ifdef PICOCLICKER_XP
-    // The immediate uses code-page slack and removes a DWORD from the packed data section.
-    mov eax, .Ldialog_style
-    stosd
+    // Copying the prefix shortens the code more than it grows the aligned payload.
+    movsd
     scasd                          // The fresh buffer already has a zero extended style.
-    .if .Ldialog_items >= 0
-        push .Ldialog_items
-        pop eax
-        stosw
-        scasd                      // The default dialog origin is already zero.
+    .if .Ldialog_inline_items
+        movsb
+        scasd
+        inc edi                    // Skip the high byte of the count and the zero origin.
     .endif
-    .ifdef .Ldialog_dimensions
-        mov eax, .Ldialog_dimensions
-        stosd
+    .if .Ldialog_inline_dimensions
+        movsd
         scasd                      // Skip the default menu and class.
     .endif
     .if .Ldecode_count             // An empty dialog can be fully described by the inline header.

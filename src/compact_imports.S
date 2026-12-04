@@ -124,30 +124,30 @@ HINT_SECTION
     import_hint WindowFromPoint
     import_hint SetProcessDpiAwarenessContext
     import_hint MsgWaitForMultipleObjectsEx
-    import_hint SendInput
+    import_hint CreateDialogIndirectParamA
     import_hint GetAncestor
     import_hint GetCursorPos
     import_hint TranslateMessage
-    import_hint CreateDialogIndirectParamA
+    import_hint SendInput
     import_hint PeekMessageA
 #else
-    import_hint SendDlgItemMessageA
-    import_hint SendInput
     import_hint MsgWaitForMultipleObjectsEx
-    import_hint PeekMessageA
     import_hint SetProcessDpiAwarenessContext
-    import_hint RegisterHotKey
+    import_hint WindowFromPoint
+    import_hint GetAncestor
+    import_hint SetWaitableTimer
     import_hint TranslateMessage
     import_hint CreateDialogIndirectParamA
-    import_hint WindowFromPoint
+    import_hint MessageBoxA
+    import_hint SendInput
+    import_hint PeekMessageA
     import_hint CancelWaitableTimer
+    import_hint RegisterHotKey
     import_hint CreateWaitableTimerExA
     import_hint ExitProcess
-    import_hint SetWaitableTimer
-    import_hint DispatchMessageA
-    import_hint GetAncestor
     import_hint GetCursorPos
-    import_hint MessageBoxA
+    import_hint DispatchMessageA
+    import_hint SendDlgItemMessageA
 #endif
 .section .idata$7,"dr"
 .Lkernel_name:

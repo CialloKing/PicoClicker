@@ -191,15 +191,12 @@ HINT_SECTION
 #endif
 .Liat_text_begin:
 #ifdef PICOCLICKER_XP
-#ifdef PICOCLICKER_XP_EXTREME
-.Lstart:       .asciz "Start"
-#else
+#ifndef PICOCLICKER_XP_EXTREME
 // Keep the encoded Start label close enough to reach from the IAT with disp8.
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
-#endif
-// This order compresses better in Extreme and keeps Legacy's offsets short.
 .Linterval:    .asciz "1-60000"
+#endif
 .Lclick_error:
 .Ltimer_error: .asciz "Err"
 .Lbusy:        .asciz "Busy"
@@ -217,12 +214,16 @@ HINT_SECTION
 .Ltimer_error: .asciz "Timer Err"
 #endif
 
-// Both callbacks index these flags from their IAT base; the cookie stays aligned.
+#ifdef PICOCLICKER_XP_EXTREME
+// Use the button table as the base to omit its displacement. Text can be on
+// either side because all these accesses use signed byte offsets.
+.Lxp_text_base:
+#endif
 .Lbutton_flags:
     .byte 2, 32, 8                 // MOUSEEVENTF_*DOWN in control ID order.
 #ifdef PICOCLICKER_XP_EXTREME
-// This base is only used for byte reads, so the template needs the only alignment.
-.Lxp_text_base:
+.Lstart:       .asciz "Start"
+.Linterval:    .asciz "1-60000"
 .set .Liat_text_size, .Lxp_text_base - .Liat_text_begin
 #define XP_EXTREME_TEXT_BASE edi
 .set .Ltext_base_rm, 7             // The encoded register number of EDI.
@@ -232,17 +233,21 @@ HINT_SECTION
 #endif
 .macro load_button_flags
     .set .Lbutton_disp, .Lbutton_flags - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
-    .if .Lbutton_disp < -128
-        .error "Mouse button flags must be within 128 bytes before the IAT"
+    .if .Lbutton_disp < -128 || .Lbutton_disp > 127
+        .error "Mouse button flags must be within a signed byte of the data base"
     .endif
     // MOVZX EAX,[base+(E/R)AX+disp8]. LLVM reserves disp32 for the label difference.
-    .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
+    .if .Lbutton_disp == 0
+        .byte 0x0f, 0xb6, 0x04, .Ltext_base_rm
+    .else
+        .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
+    .endif
 .endm
 
 .macro load_status_text name
     .set .Ltext_disp\@, .L\name - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
-    .if .Ltext_disp\@ < -128 || .Ltext_disp\@ >= 0
-        .error "Read-only text must be within 128 bytes before the IAT base"
+    .if .Ltext_disp\@ < -128 || .Ltext_disp\@ > 127
+        .error "Read-only text must be within a signed byte of the data base"
     .endif
     // LLVM reserves disp32 for label differences. Emit LEA with disp8.
 #ifdef __x86_64__

@@ -864,3 +864,9 @@ Crinkler 使用 `alignN_M` 标记控制运行状态地址。常规导入选择�
 两份缩小后的成品均通过 PicoPE 校验及 Windows 10 22H2 隔离桌面测试。正式预设重建的 EXE 与送测样本逐字节一致，九款本地成品均通过 PicoPE 与 SHA-256 校验。
 
 QEMU 的 Windows XP SP3 x86（Build 2600）上，852 B、773 B 及两份对应基线均通过三轮功能回归。来宾核对了文件字节、间隔边界、实际三键点击、F1 长按、过滤自身窗口、过期定时器和运行中关闭。
+
+## x64 Experimental 缩短消息循环和 Cookie 检查
+
+72 组指令与布局组合经 LLD 链接及 PicoPE 打包。成品从 2,306 B 降到 2,302 B。将 Cookie 检查与失败分支放入回调前的对齐空隙，条件跳转便可使用短编码。`Stop` 移到代码尾部。消息循环复用 ECX 读取定时器代数，并用 32 位交换指令保留 `GetCursorPos` 返回的完整 `BOOL`，再用短跳转处理零值。x64 Lite 共用消息循环，正式成品为 3,584 B。[Microsoft GetCursorPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcursorpos)
+
+两处基址的 26 个消息循环用例与上轮结果一致，覆盖消息唤醒、过期定时器、32 条消息的处理上限、过滤自身窗口、发送输入失败与部分完成、完整 32 位 `BOOL` 及退出状态。

@@ -248,17 +248,12 @@ HINT_SECTION
     .if .Lbutton_disp < -128 || .Lbutton_disp > 127
         .error "Mouse button flags must be within a signed byte of the data base"
     .endif
-    // LLVM reserves disp32 for the label difference, so emit the byte displacement.
-#if defined(PICOCLICKER_XP) || defined(__x86_64__)
-    // EAX already holds an index in the range 0..2. Replace just AL.
-    .byte 0x8a, 0x44, .Ltext_base_rm, .Lbutton_disp
-#else
+    // The index has zero upper bytes. Replace AL and emit the short displacement.
     .if .Lbutton_disp == 0
-        .byte 0x0f, 0xb6, 0x04, .Ltext_base_rm
+        .byte 0x8a, 0x04, .Ltext_base_rm
     .else
-        .byte 0x0f, 0xb6, 0x44, .Ltext_base_rm, .Lbutton_disp
+        .byte 0x8a, 0x44, .Ltext_base_rm, .Lbutton_disp
     .endif
-#endif
 #endif
 .endm
 

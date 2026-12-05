@@ -590,18 +590,18 @@
     cdq
     push edx
     push eax
-    mov edx, esp
-    xor eax, eax
-    push eax
-    push eax
-    push eax
-    push ebp
+    mov eax, esp
+    inc edx                        // The due time is negative, so its sign word was -1.
     push edx
+    push edx
+    push edx
+    push ebp
+    push eax
     push dword ptr [edi + .Ltimer]
     call_import SetWaitableTimer
     add esp, 8
-    test eax, eax
-    jz .Ltimer_failed
+    xchg eax, ecx
+    jecxz .Ltimer_failed
 #endif
 
 #ifdef PICOCLICKER_WIDE_DIALOG

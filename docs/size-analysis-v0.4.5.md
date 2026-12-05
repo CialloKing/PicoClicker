@@ -830,3 +830,13 @@ UPX 5.3.1 将项目的短 DOS stub 识别为 DOS EXE。规范化试件的 DOS �
 x64 Experimental 从 v0.4.44 的 2,314 B 降到 2,310 B。编码流沿用原格式。入口将栈 Cookie 暂存于 RCX，复用 `JRCXZ` 检查零值。复制控件计数低字节后，用 `SCASD` 和 `SCASB` 跳过其高字节及零原点。栈保护失败分支与 CFG 默认跳转短桩移入回调前的对齐空隙。x64 链接产物的 `.text` 从 1,116 B 降到 1,112 B，两个 CFG 目标 RVA 均与发布版相同。47 组模板解码组合和 80 组入口布局组合中，这组改动得到最小的 x64 成品，x86 最小值为 1,947 B。
 
 指令模拟在两个加载地址逐字节比对了默认对话框和五种边界模板，并分别验证了加载器 Cookie 为零、仍为哨兵值和帧内 Cookie 被改写时的快速失败代码。x64 Experimental 在 Windows 10 22H2 隔离桌面通过间隔、启停和关闭测试，核对了三种鼠标按钮的 `INPUT` 按下与释放标志、CFG 和节页权限。两个栈帧均通过原生 `RtlVirtualUnwind`。x64 Lite 的 `.text` 有效长度和 3,584 B 成品大小均与发布版一致，也通过了隔离桌面测试。[Microsoft x64 异常展开](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64)
+
+## x86 Experimental 精简计时器指令与导入名称
+
+x86 Experimental 从 v0.4.44 的 1,947 B 降到 1,933 B。鼠标标志查表只写入 AL。相对到期时间为负，压栈后将符号扩展字递增，复用零值构造 `SetWaitableTimer` 的三个参数，再用 `JECXZ` 检查返回值。对 256 组指令组合实际打包后，采用这三项改动，成品为 1,943 B。
+
+对四种 DLL 扩展名组合共评分 117,085 次，选出 48 组顺序实际打包。两个完整 DLL 名下的最小成品为 1,941 B，两个名称都使用默认扩展名时为 1,933 B。17 个函数的 IAT 槽位及 CFG、栈 Cookie、基址重定位和页权限均通过核对。新成品在 16 位指令模拟中以 DOS 退出码 1 结束。在 Windows 10 22H2 确认两个 DLL 均来自系统目录，并通过间隔、启停和三种鼠标按钮标志的隔离桌面回归。[Microsoft PE 导入名称表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#hintname-table)
+
+对 1、100 和 60,000 ms 各测试了两处加载地址及三种 `BOOL` 结果，共 18 例。逐项核对了到期时间的负值、`SetWaitableTimer` 六个参数及失败状态。现代 x86 Lite 和 XP Lite 的成品均为 3,072 B，两款均通过 Windows 10 22H2 隔离桌面测试。九款本地成品通过 PicoPE 和 SHA-256 校验。
+
+QEMU 的 Windows XP SP3 x86（Build 2600）上，新版 XP Lite 与 v0.4.44 对照版均通过三轮回归和 F1 占用测试。来宾逐字节核对了测试样本，并验证间隔、控件锁定、实际三键点击、F1 长按、过滤自身窗口、过期定时器和运行中关闭。新版送测样本与本地打包成品逐字节一致。

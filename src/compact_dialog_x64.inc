@@ -13,7 +13,8 @@ DialogProc:
     je .Lclosing_dialog
     sub edx, 0x10 - 2              // WM_CLOSE
     je .Lclosing_dialog
-    sub edx, 0x110 - 0x10         // WM_INITDIALOG and WM_COMMAND are consecutive.
+    dec dh                        // WM_INITDIALOG is 0x100 past WM_CLOSE.
+    test edx, edx                 // The full message must match before checking WM_COMMAND.
     jz .Ldialog_enter
     dec edx
     jz .Lcommand
@@ -43,7 +44,11 @@ DialogProc:
     lea eax, [rdx + 1]             // Close, destroy, and handled commands leave EDX zero.
     ret
 .Lhotkey:
+#if ID_HOTKEY == 1
+    dec r8                        // The accepted ID is 1, and the callback no longer needs it.
+#else
     cmp r8, ID_HOTKEY
+#endif
     jne .Lignored_message
     cmp r9, 0x700000               // VK_F1 and no modifiers
     jne .Lignored_message

@@ -437,7 +437,13 @@
     load_status_text start
 #else
     push edx
-    mov edx, offset .Lstart
+    .set .Lstart_disp, .Lstart - .Liat_text_begin - .Liat_text_size + .Lcookie_disp
+    .if .Lstart_disp >= -128 && .Lstart_disp <= 127
+        load_status_text start
+    .else
+        // A longer template can put Start beyond the short displacement.
+        mov edx, offset .Lstart
+    .endif
     jmp .Ltoggle_label
 .Lshow_stop:
     push edx

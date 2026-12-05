@@ -138,26 +138,26 @@ HINT_SECTION
     .asciz "USER32"
 #else
     import_hint SetWaitableTimer
-    import_hint GetCursorPos
-    import_hint GetAncestor
-    import_hint MessageBoxA
-    import_hint SetProcessDpiAwarenessContext
     import_hint SendDlgItemMessageA
-    import_hint PeekMessageA
-.Luser_name:
-    .asciz "USER32"
-    import_hint MsgWaitForMultipleObjectsEx
     import_hint ExitProcess
-    import_hint RegisterHotKey
+    import_hint SendInput
+    import_hint DispatchMessageA
 .Lkernel_name:
     .asciz "KERNEL32"
     import_hint TranslateMessage
+    import_hint GetAncestor
+    import_hint SetProcessDpiAwarenessContext
+    import_hint MsgWaitForMultipleObjectsEx
+    import_hint GetCursorPos
+    import_hint WindowFromPoint
     import_hint CreateWaitableTimerExA
     import_hint CreateDialogIndirectParamA
+    import_hint PeekMessageA
+.Luser_name:
+    .asciz "USER32"
+    import_hint RegisterHotKey
+    import_hint MessageBoxA
     import_hint CancelWaitableTimer
-    import_hint WindowFromPoint
-    import_hint DispatchMessageA
-    import_hint SendInput
 #endif
 #endif
 #endif
@@ -166,13 +166,9 @@ HINT_SECTION
 #define DIALOG_TITLE .Ltitle
 #define UI_API(x) x##A
 
-#ifndef PICOCLICKER_XP
-#ifdef __x86_64__
+#if !defined(PICOCLICKER_XP) && defined(__x86_64__)
 // Moving the template lowers the .rdata floor before the import-name tail.
 .section .text$dialog,"xr"
-#else
-.section .rdata,"dr"
-#endif
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
 #endif
@@ -195,11 +191,13 @@ HINT_SECTION
 #endif
 #endif
 .Liat_text_begin:
-#ifdef PICOCLICKER_XP
-#ifndef PICOCLICKER_XP_EXTREME
-// Keep the encoded Start label close enough to reach from the IAT with disp8.
+#if defined(__i386__) && !defined(PICOCLICKER_XP_EXTREME)
+// The encoded Start label can share the nearby text slots without a separate relocation.
 .Ldialog_encoding:
     .include PICO_DIALOG_TEMPLATE
+#endif
+#ifdef PICOCLICKER_XP
+#ifndef PICOCLICKER_XP_EXTREME
 .Linterval:    .asciz "1-60000"
 #endif
 .Lclick_error:

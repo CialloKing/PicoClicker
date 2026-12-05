@@ -851,3 +851,16 @@ QEMU 的 Windows XP SP3 x86（Build 2600）上，新版 XP Lite 与 v0.4.44 对�
 x86 把对话框编码放入 IAT 前的只读区，通过短位移读取模板已有的 `Start` 字符串。绝对重定位从 11 项减到 10 项，重定位表从 40 B 降到 36 B。对五种布局的导入名顺序评分 147,869 次，每种实际打包前 12 组。采用移动模板和调整名称顺序的组合，IAT 槽位、函数名、DLL 名及节权限逐项核对通过。针对把 `Start` 推出短位移范围的 558 B 模板，检查了绝对地址回退，并在隔离桌面复测了停止后的按钮文字。[Microsoft PE 基址重定位表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-reloc-section-image-only)
 
 x64 在判断 `WM_INITDIALOG` 时递减 DH 并检查完整 EDX，在热键编号为 1 的配置中递减完整 R8 后检查零值。48 组等价指令与状态布局组合中，这两项指令改动达到 2,306 B。两处基址的 52 个回调用例与上轮结果一致，覆盖带额外高位的无效消息及热键参数。x64 两个栈帧通过了 `RtlVirtualUnwind`，两款 Experimental 和 x64 Lite 通过了 Windows 10 22H2 隔离桌面回归。九款本地成品均通过 PicoPE 与 SHA-256 校验。[Microsoft WM_INITDIALOG](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-initdialog) [Microsoft WM_HOTKEY](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-hotkey)
+
+## XP Extreme 调整运行状态区地址
+
+| 版本 | 上轮成品 | 本轮成品 | Crinkler 报告的未初始化区跨度变化 |
+| --- | ---: | ---: | ---: |
+| XP Extreme | 853 B | 852 B | +56 B |
+| TinyImport | 774 B | 773 B | +64,512 B |
+
+Crinkler 使用 `alignN_M` 标记控制运行状态地址。常规导入选择模 64 余 52 的地址，TinyImport 选择 64 KiB 边界。表中跨度包含链接器插入的对齐填充。对话框控件顺序、模板填充与压缩参数共比较 336 个布局，两种导入模式另比较了 716 个具名对齐试件和 384 个对齐与状态字段布局组合，并对 TinyImport 补测 23 个数值对齐候选。选择的两份成品均使用 RC 生成的 278 B 模板。[Crinkler 对齐选项](https://github.com/runestubbe/Crinkler/blob/v3.0b/doc/manual.txt#L852)
+
+两份缩小后的成品均通过 PicoPE 校验及 Windows 10 22H2 隔离桌面测试。正式预设重建的 EXE 与送测样本逐字节一致，九款本地成品均通过 PicoPE 与 SHA-256 校验。
+
+QEMU 的 Windows XP SP3 x86（Build 2600）上，852 B、773 B 及两份对应基线均通过三轮功能回归。来宾核对了文件字节、间隔边界、实际三键点击、F1 长按、过滤自身窗口、过期定时器和运行中关闭。

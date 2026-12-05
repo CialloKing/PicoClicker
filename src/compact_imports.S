@@ -269,6 +269,17 @@ HINT_SECTION
 .bss
 .p2align 2
 #ifdef PICOCLICKER_XP
+#ifdef PICOCLICKER_XP_EXTREME
+// Crinkler uses alignN_M to place the state at offset M modulo 2^N.
+// Each import mode compresses the resulting state address differently.
+#ifdef PICOCLICKER_XP_TINYIMPORT
+.globl PicoCompactData_align16_0
+PicoCompactData_align16_0:
+#else
+.globl PicoCompactData_align6_52
+PicoCompactData_align6_52:
+#endif
+#endif
 _picoRunData:
     .space .Lxp_state_size
 #endif

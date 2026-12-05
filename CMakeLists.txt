@@ -285,10 +285,10 @@ if(PICOCLICKER_LEGACY)
         function(add_xp_extreme_target target stem tiny_import)
             # Each import mode favors a different encoding of the mouse input flags.
             set(compile_option)
-            set(link_option)
+            set(link_option /OVERRIDEALIGNMENTS)
             if(tiny_import)
                 set(compile_option /DPICOCLICKER_XP_TINYIMPORT)
-                set(link_option /TINYIMPORT)
+                list(APPEND link_option /TINYIMPORT)
             endif()
             set(object "${experimental_dir}/${stem}Asm.obj")
             add_custom_command(

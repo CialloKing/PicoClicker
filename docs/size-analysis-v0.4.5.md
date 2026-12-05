@@ -840,3 +840,14 @@ x86 Experimental 从 v0.4.44 的 1,947 B 降到 1,933 B。鼠标标志查表只�
 对 1、100 和 60,000 ms 各测试了两处加载地址及三种 `BOOL` 结果，共 18 例。逐项核对了到期时间的负值、`SetWaitableTimer` 六个参数及失败状态。现代 x86 Lite 和 XP Lite 的成品均为 3,072 B，两款均通过 Windows 10 22H2 隔离桌面测试。九款本地成品通过 PicoPE 和 SHA-256 校验。
 
 QEMU 的 Windows XP SP3 x86（Build 2600）上，新版 XP Lite 与 v0.4.44 对照版均通过三轮回归和 F1 占用测试。来宾逐字节核对了测试样本，并验证间隔、控件锁定、实际三键点击、F1 长按、过滤自身窗口、过期定时器和运行中关闭。新版送测样本与本地打包成品逐字节一致。
+
+## Experimental 缩短开始文字寻址与消息判断
+
+| 架构 | 上轮成品 | 本轮成品 |
+| --- | ---: | ---: |
+| x86 | 1,933 B | 1,929 B |
+| x64 | 2,310 B | 2,306 B |
+
+x86 把对话框编码放入 IAT 前的只读区，通过短位移读取模板已有的 `Start` 字符串。绝对重定位从 11 项减到 10 项，重定位表从 40 B 降到 36 B。对五种布局的导入名顺序评分 147,869 次，每种实际打包前 12 组。采用移动模板和调整名称顺序的组合，IAT 槽位、函数名、DLL 名及节权限逐项核对通过。针对把 `Start` 推出短位移范围的 558 B 模板，检查了绝对地址回退，并在隔离桌面复测了停止后的按钮文字。[Microsoft PE 基址重定位表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-reloc-section-image-only)
+
+x64 在判断 `WM_INITDIALOG` 时递减 DH 并检查完整 EDX，在热键编号为 1 的配置中递减完整 R8 后检查零值。48 组等价指令与状态布局组合中，这两项指令改动达到 2,306 B。两处基址的 52 个回调用例与上轮结果一致，覆盖带额外高位的无效消息及热键参数。x64 两个栈帧通过了 `RtlVirtualUnwind`，两款 Experimental 和 x64 Lite 通过了 Windows 10 22H2 隔离桌面回归。九款本地成品均通过 PicoPE 与 SHA-256 校验。[Microsoft WM_INITDIALOG](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-initdialog) [Microsoft WM_HOTKEY](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-hotkey)

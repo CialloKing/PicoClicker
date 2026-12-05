@@ -824,3 +824,9 @@ UPX 5.3.1 将项目的短 DOS stub 识别为 DOS EXE。规范化试件的 DOS �
 用 Experimental 的字编码压缩 358 B 普通版 RC 对话框，在进程内还原后调用 `CreateDialogIndirectParamW`。双架构各构建了 4 组，分别测试原 C 循环、汇编循环，以及将编码流放入只读节或代码节。x86 最小试件为 6,656 B，独立重定位节仍占一个 512 B 文件块。x64 最小试件为 7,168 B，使用汇编循环，打包后的代码节和资源节有效长度分别为 4,052 B 和 2,272 B。[Microsoft 内存对话框 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createdialogindirectparamw)
 
 上述最小成品中，保留 C 循环的 x86 试件和采用汇编循环的 x64 试件通过 Windows 10 22H2 隔离桌面测试。在非首选基址读出的 Unicode 模板与 RC 产物逐字节一致，CFG、栈 Cookie、间隔、启停、改键和配置恢复均通过。另一个采用汇编循环的 x86 同尺寸试件曾在关闭窗口后等待退出超时。本组均为本地试件。
+
+## x64 Experimental 复用回调对齐空间
+
+x64 Experimental 从 v0.4.44 的 2,314 B 降到 2,310 B。编码流沿用原格式。入口将栈 Cookie 暂存于 RCX，复用 `JRCXZ` 检查零值。复制控件计数低字节后，用 `SCASD` 和 `SCASB` 跳过其高字节及零原点。栈保护失败分支与 CFG 默认跳转短桩移入回调前的对齐空隙。x64 链接产物的 `.text` 从 1,116 B 降到 1,112 B，两个 CFG 目标 RVA 均与发布版相同。47 组模板解码组合和 80 组入口布局组合中，这组改动得到最小的 x64 成品，x86 最小值为 1,947 B。
+
+指令模拟在两个加载地址逐字节比对了默认对话框和五种边界模板，并分别验证了加载器 Cookie 为零、仍为哨兵值和帧内 Cookie 被改写时的快速失败代码。x64 Experimental 在 Windows 10 22H2 隔离桌面通过间隔、启停和关闭测试，核对了三种鼠标按钮的 `INPUT` 按下与释放标志、CFG 和节页权限。两个栈帧均通过原生 `RtlVirtualUnwind`。x64 Lite 的 `.text` 有效长度和 3,584 B 成品大小均与发布版一致，也通过了隔离桌面测试。[Microsoft x64 异常展开](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64)

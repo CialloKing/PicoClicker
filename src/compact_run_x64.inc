@@ -40,11 +40,10 @@ PicoClickerEntry:
 
     // Center the IAT base so every call can use a signed-byte displacement.
     lea rbx, [rip + .Lmodern_iat_base]
-    access_iat_cookie 0x8b, 0x73   // MOV RSI, [RBX+disp8]
-    test rsi, rsi
-    jz .Lbad_cookie
+    access_iat_cookie 0x8b, 0x4b   // MOV RCX, [RBX+disp8]
+    jrcxz .Lbad_cookie
     movabs rax, INITIAL_COOKIE
-    cmp rsi, rax
+    cmp rcx, rax
     jne .Linitialize
 .Lbad_cookie:
     xor ecx, ecx
@@ -52,9 +51,10 @@ PicoClickerEntry:
     int 0x29
 .Linitialize:
     // After the shadow space: fifth argument, drain counter, MSG, then the /GS cookie.
-    xor rsi, rsp
-    mov qword ptr [rsp + 96], rsi
-    mov rcx, -4                    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is pointer-sized.
+    xor rcx, rsp
+    mov qword ptr [rsp + 96], rcx
+    xor ecx, ecx
+    lea rcx, [rcx - 4]             // Keep the DPI context sign-extended to pointer size.
     call_import SetProcessDpiAwarenessContext
 #ifdef PICOCLICKER_WIDE_DIALOG
     lea rcx, [rip + __ImageBase]

@@ -305,7 +305,7 @@ _picoRunData:
             scasd
             // Skip the high byte of the count and the zero origin.
 #ifdef __x86_64__
-            inc rdi
+            scasb                   // Reuse the byte-sized string step without a REX prefix.
 #else
             inc edi
 #endif

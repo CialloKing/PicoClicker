@@ -89,10 +89,26 @@ __security_cookie:
 #include "compact_run_x86.inc"
 #else
 #include "compact_run_x64.inc"
+
+.macro x64_guard_stubs
+.Lcookie_failed:
+    xor ecx, ecx
+    mov cl, 2                      // FAST_FAIL_STACK_COOKIE_CHECK
+    int 0x29
+    int3
+.Lguard_dispatch_fallback:
+    jmp rax
+.endm
+
+#ifndef PICOCLICKER_WIDE_DIALOG
+// Fill the space before the CFG-aligned callback with leaf code outside Run's frame.
+.intel_syntax noprefix
+    x64_guard_stubs
+#endif
 #endif
 
 #if !defined(PICOCLICKER_WIDE_DIALOG) && !defined(PICOCLICKER_XP)
-// The entry ends at ExitProcess. Use the padding before the CFG-aligned callback.
+// The entry does not fall through to the callback, so the gap can also hold text.
 .Lstop_label:  .asciz "Stop"
 #endif
 
@@ -127,21 +143,20 @@ __security_cookie:
     jne .Lcookie_failed
 .Lguard_check_fallback:
     ret
+#ifdef __i386__
 .Lcookie_failed:
 #ifdef PICOCLICKER_XP_LITE
     push 13                        // Avoid the Vista-era fast-fail instruction on XP.
     call_import ExitProcess
 #else
-#ifdef __i386__
     push 2                         // FAST_FAIL_STACK_COOKIE_CHECK
     pop ecx
-#else
-    xor ecx, ecx
-    mov cl, 2                      // FAST_FAIL_STACK_COOKIE_CHECK
-#endif
     int 0x29
 #endif
     int3
+#elif defined(PICOCLICKER_WIDE_DIALOG)
+    x64_guard_stubs                // The Unicode loop has different alignment padding.
+#endif
 #endif
 
 #ifndef PICOCLICKER_XP

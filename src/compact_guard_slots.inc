@@ -1,9 +1,5 @@
 // Keep the loader-patched guard slots read-only. Older loaders can use these
 // leaf defaults without pulling in the CRT's aligned CFG and XFG stubs.
-#ifdef __x86_64__
-.Lguard_dispatch_fallback:
-    jmp rax
-#endif
 .section .00cfg,"dr"
 #ifdef __i386__
 .p2align 2

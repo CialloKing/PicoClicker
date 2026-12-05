@@ -113,6 +113,10 @@
 .text
 .Lguard_check_fallback:
     ret
+#ifdef __x86_64__
+.Lguard_dispatch_fallback:
+    jmp rax
+#endif
 
 #include "compact_guard_slots.inc"
 #endif

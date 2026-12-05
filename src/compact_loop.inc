@@ -91,6 +91,12 @@ __security_cookie:
 #include "compact_run_x64.inc"
 
 .macro x64_guard_stubs
+.Lcheck_cookie:
+    // SUB compares the full cookie and leaves RCX zero on success for DialogProc.
+    access_iat_cookie 0x2b, 0x4b   // SUB RCX, [RBX+disp8]
+    jne .Lcookie_failed
+.Lguard_check_fallback:
+    ret
 .Lcookie_failed:
     xor ecx, ecx
     mov cl, 2                      // FAST_FAIL_STACK_COOKIE_CHECK
@@ -101,13 +107,13 @@ __security_cookie:
 .endm
 
 #ifndef PICOCLICKER_WIDE_DIALOG
-// Fill the space before the CFG-aligned callback with leaf code outside Run's frame.
+// Keep the cookie check by its failure path in the gap before the CFG-aligned callback.
 .intel_syntax noprefix
     x64_guard_stubs
 #endif
 #endif
 
-#if !defined(PICOCLICKER_WIDE_DIALOG) && !defined(PICOCLICKER_XP)
+#if defined(__i386__) && !defined(PICOCLICKER_WIDE_DIALOG) && !defined(PICOCLICKER_XP)
 // The entry does not fall through to the callback, so the gap can also hold text.
 .Lstop_label:  .asciz "Stop"
 #endif
@@ -133,17 +139,12 @@ __security_cookie:
 // Both assembly frames check their decoded stack cookie before returning or exiting.
 // A mismatch still terminates through Windows FAST_FAIL_STACK_COOKIE_CHECK.
 #ifndef PICOCLICKER_XP
-.Lcheck_cookie:
 #ifdef __i386__
+.Lcheck_cookie:
     x86_cookie cmp, ecx
-#else
-    // SUB compares the full cookie and leaves RCX zero on success for DialogProc.
-    access_iat_cookie 0x2b, 0x4b   // SUB RCX, [RBX+disp8]
-#endif
     jne .Lcookie_failed
 .Lguard_check_fallback:
     ret
-#ifdef __i386__
 .Lcookie_failed:
 #ifdef PICOCLICKER_XP_LITE
     push 13                        // Avoid the Vista-era fast-fail instruction on XP.
@@ -156,9 +157,9 @@ __security_cookie:
     int3
 #elif defined(PICOCLICKER_WIDE_DIALOG)
     x64_guard_stubs                // The Unicode loop has different alignment padding.
-#endif
+#else
+.Lstop_label:  .asciz "Stop"
 #endif
 
-#ifndef PICOCLICKER_XP
 #include "compact_guard_slots.inc"
 #endif

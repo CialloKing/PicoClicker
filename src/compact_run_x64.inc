@@ -103,8 +103,8 @@ PicoClickerEntry:
     call_import ExitProcess
     int3
 .Lwait:
-    mov r12d, dword ptr [rdi + .Lgeneration]
-    mov ecx, r12d
+    mov ecx, dword ptr [rdi + .Lgeneration]
+    mov r12d, ecx
     and ecx, 1
     lea rdx, [rdi + .Ltimer]
     or r8d, -1                     // INFINITE
@@ -160,8 +160,8 @@ PicoClickerEntry:
     // Win64 passes an eight-byte POINT by value. Reuse the now-idle MSG buffer.
     mov rcx, rbp
     call_import GetCursorPos
-    test eax, eax
-    jz .Lagain
+    xchg eax, ecx                  // The 32-bit write zero-extends the full BOOL for JRCXZ.
+    jrcxz .Lagain
     mov rcx, qword ptr [rbp]
     call_import WindowFromPoint
     mov rcx, rax

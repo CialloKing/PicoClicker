@@ -137,28 +137,27 @@ HINT_SECTION
 .Luser_name:
     .asciz "USER32"
 #else
-    import_hint MsgWaitForMultipleObjectsEx
-    import_hint SetProcessDpiAwarenessContext
-    import_hint WindowFromPoint
-    import_hint GetAncestor
     import_hint SetWaitableTimer
-    import_hint TranslateMessage
-    import_hint CreateDialogIndirectParamA
-    import_hint MessageBoxA
-    import_hint SendInput
-    import_hint PeekMessageA
-    import_hint DispatchMessageA
     import_hint GetCursorPos
-    import_hint CreateWaitableTimerExA
+    import_hint GetAncestor
+    import_hint MessageBoxA
+    import_hint SetProcessDpiAwarenessContext
+    import_hint SendDlgItemMessageA
+    import_hint PeekMessageA
+.Luser_name:
+    .asciz "USER32"
+    import_hint MsgWaitForMultipleObjectsEx
     import_hint ExitProcess
     import_hint RegisterHotKey
-    import_hint CancelWaitableTimer
-    import_hint SendDlgItemMessageA
-.section .idata$7,"dr"
 .Lkernel_name:
-    .asciz "KERNEL32.dll"
-.Luser_name:
-    .asciz "USER32.dll"
+    .asciz "KERNEL32"
+    import_hint TranslateMessage
+    import_hint CreateWaitableTimerExA
+    import_hint CreateDialogIndirectParamA
+    import_hint CancelWaitableTimer
+    import_hint WindowFromPoint
+    import_hint DispatchMessageA
+    import_hint SendInput
 #endif
 #endif
 #endif
